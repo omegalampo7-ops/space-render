@@ -1,0 +1,82 @@
+# Apophis close-approach scene: Blender Cycles on free GitHub-hosted runners.
+# Save as .github/workflows/render.yml next to apophis_scene.py at the repo root.
+# No secrets, keys or personal data are used. Earth texture is NASA Blue Marble
+# Next Generation (public domain) fetched from Wikimedia Commons at run time.
+name: render-apophis
+on:
+  workflow_dispatch:
+    inputs:
+      width:   { description: "Width",  default: "1080" }
+      height:  { description: "Height", default: "1920" }
+      samples: { description: "Cycles samples", default: "96" }
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]   # 24 chunks x 15 frames = 360 frames = 15 s at 24 fps
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 4.2.3
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+          curl -sL -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          tar xf blender.tar.xz
+      - name: Fetch NASA Blue Marble texture
+        run: |
+          curl -sL -o earth.jpg 'https://upload.wikimedia.org/wikipedia/commons/5/56/Blue_Marble_Next_Generation_%2B_topography_%2B_bathymetry.jpg'
+          test -s earth.jpg
+      - name: Render chunk
+        env:
+          SAMPLES: ${{ inputs.samples }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          START=$(( CHUNK * 15 + 1 ))
+          END=$(( START + 14 ))
+          mkdir -p out
+          ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- $START $END "$SAMPLES" out/f "$WIDTH" "$HEIGHT" earth.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: out/*.png
+          retention-days: 7
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Check all 360 frames exist
+        run: test "$(ls frames/f*.png | wc -l)" -eq 360
+      - name: Encode (full quality and small mobile copy, no audio)
+        run: |
+          sudo apt-get install -y ffmpeg
+          ffmpeg -y -framerate 24 -i frames/f%04d.png -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p apophis_full.mp4
+          ffmpeg -y -i apophis_full.mp4 -vf scale=540:-2 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p apophis_small.mp4
+          ffmpeg -y -i apophis_full.mp4 -vf "select='eq(n,0)+eq(n,180)+eq(n,359)'" -vsync 0 still_%d.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apophis-video
+          path: |
+            apophis_full.mp4
+            apophis_small.mp4
+            still_*.png
+      - name: Publish as a GitHub Release (plain download URLs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apophis-run-${{ github.run_id }}"
+          gh release create "$TAG" apophis_full.mp4 apophis_small.mp4 still_*.png \
+            --repo "${{ github.repository }}" \
+            --title "Apophis render $TAG" \
+            --notes "Rendered by workflow run ${{ github.run_id }}."
