@@ -1,0 +1,70 @@
+name: ocean-short3-probe
+on:
+  workflow_dispatch:
+    inputs:
+      kscale:
+        description: "Phase scale: k = kscale*(frame-1)/(frames-1)"
+        type: string
+        default: "10"
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blender runtime libraries
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+      - name: Cache Blender 4.2.3
+        uses: actions/cache@v4
+        with:
+          path: blender-4.2.3-linux-x64
+          key: blender-4.2.3-linux-x64-v1
+      - name: Install Blender 4.2.3
+        run: |
+          if [ -x blender-4.2.3-linux-x64/blender ]; then
+            echo "blender restored from cache"
+          else
+            for try in 1 2 3 4 5; do
+              curl -fsSL --retry 5 --retry-all-errors --max-time 900 -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+              if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok"; break; fi
+              echo "archive bad on try $try"; rm -f blender.tar.xz; sleep 10
+            done
+            tar -xf blender.tar.xz
+            rm -f blender.tar.xz
+          fi
+      - name: Render first and last frame of R2 to R5
+        env:
+          KSCALE: ${{ inputs.kscale }}
+        run: |
+          mkdir -p probe
+          for S in R2 R3 R4 R5; do
+            case "$S" in
+              R2) N=159 ;;
+              R3) N=159 ;;
+              R4) N=230 ;;
+              R5) N=242 ;;
+            esac
+            for f in 1 "$N"; do
+              if [ "$f" -eq 1 ]; then LBL=first; PH=0; else LBL=last; PH="$KSCALE"; fi
+              echo "rendering $S $LBL (frame $f of $N, phase $PH)"
+              timeout 900 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_s3.py -- "$S" "$f" "probe/${S}_" 540 960 8 "$PH" > "log_${S}_${f}.txt" 2>&1 || echo "$S frame $f exited non-zero"
+              SRC=$(printf "probe/%s__%s_%04d.png" "$S" "$S" "$f")
+              if [ -f "$SRC" ]; then mv "$SRC" "probe/${S}_${LBL}.png"; echo "saved probe/${S}_${LBL}.png"; else echo "MISSING $SRC"; tail -5 "log_${S}_${f}.txt"; fi
+            done
+          done
+          ls -l probe/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocean-probe
+          path: probe/*.png
+          retention-days: 7
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ocean-short3-probe-run-${{ github.run_id }}"
+          gh release create "$TAG" probe/*.png --repo "${{ github.repository }}" --title "$TAG" --notes "Short 3 probe frames: first and last of R2-R5 at 540x960, 8 samples." || true
