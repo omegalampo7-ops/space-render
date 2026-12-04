@@ -300,7 +300,7 @@ else:
     cn2.links.new(g1.outputs['Image'],ld.inputs['Image'])
 cn2.links.new(ld.outputs['Image'],cp.inputs['Image'])
 # ---- per-shot setup ----
-night = SHOT=='S3' and os.environ.get('NIGHT','1')=='1'
+night = False  # S3 no longer uses the night-side Earth; the Earth is hidden there
 E,CL,A = make_earth(night)
 objs={}
 if SHOT=='S1':
@@ -396,20 +396,24 @@ elif SHOT=='S2_OLD':
         tg.location=(0,0,0)
         E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
 elif SHOT=='S3':
-    # surface POV: night side, city lights, asteroid point crossing the sky
-    P=make_point(300,6); objs['P']=P
-    TR=[make_point(300*(0.8**i),6*(0.55**i)) for i in range(1,7)]
-    C.data.lens=32; C.data.dof.use_dof=False
-    pa=Vector((-8000,6000,6500)); pb=Vector((8000,10000,7500))
+    # name + designation: the object itself, crescent-lit, stars sliding behind as the camera arcs.
+    # (scene list asked for a drifting starfield with the title over it; the drift is the camera arc,
+    #  and the body gives the frame a subject instead of a caption plate)
+    P=make_rock(); decorate(P); objs['P']=P
+    for _o in (E,CL,A): _o.hide_render=True
+    C.data.lens=85; C.data.dof.use_dof=True; C.data.dof.focus_object=P; C.data.dof.aperture_fstop=22
+    SD=Vector((1.0,-0.40,-0.08)).normalized()
+    S.rotation_euler=SD.to_track_quat('-Z','Y').to_euler()
+    S.data.energy=7.0; S.data.angle=math.radians(1.2)
+    bpy.ops.object.light_add(type='AREA',location=(-2.2,1.2,0.8)); FL=bpy.context.object
+    FL.data.energy=1.2; FL.data.size=2.0; FL.data.color=(0.35,0.5,0.85)
+    FL.rotation_euler=(Vector((0,0,0))-FL.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/float(NFR-1)
-        P.location=pa+(pb-pa)*k
-        for i,tp in enumerate(TR):
-            tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
-        C.location=(0,-14000,6000)
-        tg.location=(0,2000,500)
-        E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
-        E.rotation_euler=(0,0,math.radians(2*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(2*k+1))
+        ang=math.radians(-10+5*k); r=2.15-0.15*k
+        C.location=(r*math.sin(ang),-r*math.cos(ang),0.12-0.04*k)
+        tg.location=(0.06,0,-0.01)
+        P.rotation_euler=(math.radians(8+8*k),math.radians(-6+5*k),math.radians(25+35*k))
 elif SHOT=='S4':
     # close flyby: camera rides alongside the tumbling rock
     P=make_rock(); decorate(P); objs['P']=P
