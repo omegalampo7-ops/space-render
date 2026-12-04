@@ -233,10 +233,37 @@ def r3(k):
         rr=random.uniform(0.05,0.17)*(1.0-0.35*(d/2.00))
         o=ico((x+0.05*k,-1.14+random.uniform(0,0.06),z),(rr*random.uniform(1.05,1.75),rr*0.15,rr*random.uniform(0.55,1.05)),bl[random.randrange(3)],sub=1)
         o.rotation_euler=(random.uniform(-0.10,0.10),random.uniform(-0.10,0.10),random.uniform(0,math.pi))
+    # CORE: a single bloom core, large and low in frame, present for the whole shot so a
+    # stranger can name what they are looking at before reading anything.
+    corem=mat('core',(0.06,0.28,0.20),0.42,emit=(0.08,0.45,0.32),es=1.0)
+    corehot=mat('corehot',(0.12,0.50,0.38),0.35,emit=(0.50,1.00,0.85),es=7.0)
+    c1=ico((0.05,-0.98,-0.48),(0.46,0.26,0.40),corem,sub=2)
+    _r2=random.Random(7)
+    for v in c1.data.vertices:
+        v.co=v.co*(1.0+_r2.uniform(-0.16,0.16))
+    for f0 in c1.data.polygons: f0.use_smooth=False
+    c2=ico((-0.10,-1.00,-0.56),(0.26,0.17,0.24),corem,sub=1)
+    c3=ico((0.24,-0.99,-0.36),(0.20,0.13,0.18),corem,sub=1)
+    for f0 in list(c2.data.polygons)+list(c3.data.polygons): f0.use_smooth=False
+    ch=ico((0.02,-0.82,-0.48),(0.22,0.13,0.19),corehot,sub=1)
+    for f0 in ch.data.polygons: f0.use_smooth=False
+    bpy.ops.object.light_add(type='POINT',location=(0.03,-0.70,-0.48))
+    CL=bpy.context.object; CL.data.energy=260; CL.data.color=(0.40,1.0,0.80); CL.data.shadow_soft_size=0.20
     bpy.ops.object.light_add(type='SUN',location=(0,0,0)); S=bpy.context.object
     S.data.energy=4.5; S.data.color=(0.75,0.88,1.0); S.rotation_euler=(math.radians(18),0,0)
     area((-1.6,-2.2,2.2),40,2.0,(0.40,0.65,1.0),(0,0,0))
-    camera((0.20,2.95,0.55),(0.0,-1.05,-0.05),lens=45,fstop=4.0)
+    # OPENING, only for the 'R3o' variant: frame one is close and low on the dense centre
+    # of the bloom, so there is a subject to look at, then the camera pulls back to the
+    # master's wide field, reaching it exactly at frame 48.
+    if OPEN_K48 is None:
+        wm=0.0
+    else:
+        uu=min(max(k,0.0)/OPEN_K48,1.0); wm=(1.0-uu)**1.6
+    cm=(0.20,2.95,0.55); co=(0.10,0.55,0.10)
+    tm=(0.0,-1.05,-0.05); to=(0.0,-1.14,0.0)
+    cl=tuple(co[i]*wm+cm[i]*(1.0-wm) for i in range(3))
+    tl=tuple(to[i]*wm+tm[i]*(1.0-wm) for i in range(3))
+    camera(cl,tl,lens=45,fstop=4.0)
 
 # ---------- R4: the unmapped floor, a sonar sweep ----------
 def r4(k):
@@ -311,7 +338,7 @@ if SHOT.endswith('o'):
     BASE=SHOT[:2]
     PHASE=10.0*(FRAME-1)/(NM[BASE]-1)
     OPEN_K48=10.0*(48-1)/(NM[BASE]-1)
-{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5,'R4o':r4,'R2o':r2}[SHOT](PHASE)
+{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5,'R4o':r4,'R2o':r2,'R3o':r3}[SHOT](PHASE)
 
 sc=bpy.context.scene; sc.render.engine='CYCLES'
 sc.cycles.device='CPU'; sc.cycles.samples=SAMPLES; sc.cycles.use_denoising=True
