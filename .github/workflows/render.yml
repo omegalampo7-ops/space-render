@@ -1,7 +1,7 @@
 # Apophis long: Blender Cycles on free GitHub-hosted runners, twelve CG scenes across S1-S15; S9/S11/S13 use archive footage.
 # Lives next to apophis_scene.py at the repo root. No secrets, keys or personal data.
 # Textures: Earth day = NASA Blue Marble Next Generation (public domain);
-# clouds = NASA / Solar System Scope (CC BY 4.0); night lights = NASA Black Marble
+# clouds = Solar System Scope 8k_earth_clouds (CC BY 4.0), both staged as fixed release assets; night lights = NASA Black Marble
 # via Solar System Scope (CC BY 4.0). night2k.jpg is committed to the repo.
 name: render-apophis
 on:
@@ -68,15 +68,13 @@ jobs:
           echo "3a64efd1982465395abab4259b4091d5c8c56054c7267e9633e4f702a71ea3f4  blender.tar.xz" | sha256sum -c -
           xz -t blender.tar.xz
           tar xf blender.tar.xz
-      - name: Fetch NASA Blue Marble texture
+      - name: Fetch fixed Earth textures (release asset, sha256 checked)
         run: |
-          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o earth.jpg 'https://upload.wikimedia.org/wikipedia/commons/5/56/Blue_Marble_Next_Generation_%2B_topography_%2B_bathymetry.jpg'
-          test -s earth.jpg
-      - name: Fetch cloud texture (NASA, fallback Solar System Scope CC-BY-4.0)
-        run: |
-          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg' || true
-          file clouds.jpg | grep -q JPEG || curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg'
-          test -s clouds.jpg
+          B=https://github.com/omegalampo7-ops/space-render/releases/download/render-textures-earth-v1
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 120 -o earth.jpg "$B/earth.jpg"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 300 -o clouds.jpg "$B/clouds.jpg"
+          echo "062582f953750c05c12514b9ff498b8db5b2c68e1e0563b0bea2f3385be9f5db  earth.jpg" | sha256sum -c -
+          echo "c792eca228989d36ebb45d3ea6ff1198be5e21a25d70d2fbcb2124ffd14ba7f5  clouds.jpg" | sha256sum -c -
       - name: Night lights texture
         run: test -s night2k.jpg
       - name: Render chunk
