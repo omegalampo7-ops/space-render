@@ -100,6 +100,7 @@ jobs:
           FRAMES: ${{ steps.fc.outputs.frames }}
         run: |
           N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N expected=$FRAMES"
+          if [ "$N" -lt "$FRAMES" ]; then echo "TRUNCATED: $N of $FRAMES frames written, refusing to encode or publish"; exit 1; fi
           ffmpeg -y -framerate 24 -start_number 1 -i "out/${SHOT}__${SHOT}_%04d.png" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p "ocean_${SHOT}.mp4"
           ffmpeg -y -i "ocean_${SHOT}.mp4" -vf "select=eq(n\,0)" -fps_mode passthrough -frames:v 1 "still_${SHOT}_first.png"
           ls -l "ocean_${SHOT}.mp4"
