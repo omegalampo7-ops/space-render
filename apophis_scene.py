@@ -322,6 +322,58 @@ if SHOT=='S1':
         P.rotation_euler=(math.radians(20+60*k),math.radians(10),math.radians(200+110*k))
         E.rotation_euler=(0,0,math.radians(8*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(8*k+3))
 elif SHOT=='S2':
+    # naked-eye pass: ground-level dark sky, warm city glow on the horizon, one steady point of light crossing.
+    # The path is SCHEMATIC (a straight arc across the sky), not a computed sky track for any city or date.
+    import numpy as _np
+    E.location=(0,-60000,-50000); CL.location=E.location; A.location=E.location
+    S.data.energy=0.0
+    C.data.dof.use_dof=False; C.data.lens=26
+    # horizon glow is a real emissive band object built below (world-space coords in the world
+    # shader were unreliable: elevation mapping flooded the whole sky).
+    # ground with low hills, pure dark
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=160,y_subdivisions=160,size=6000)
+    GR=bpy.context.object
+    n_=len(GR.data.vertices); co=_np.empty(n_*3); GR.data.vertices.foreach_get('co',co); co=co.reshape(-1,3)
+    for i in range(n_):
+        x,y=co[i,0],co[i,1]; d=math.hypot(x,y)
+        h=noise.noise(Vector((x*0.0012,y*0.0012,3.3)))*0.5+0.5
+        co[i,2]=max(0.0,(d-400.0)/900.0)*min(1.0,d/1500.0)*70.0*h
+    GR.data.vertices.foreach_set('co',co.reshape(-1)); GR.data.update(); bpy.ops.object.shade_smooth()
+    gmat=bpy.data.materials.new('gr'); gmat.use_nodes=True; gmat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=(0.004,0.004,0.005,1); gmat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=1.0
+    GR.data.materials.append(gmat)
+    # horizon glow band: open cylinder wall, emission only, gradient from the ground up
+    bpy.ops.mesh.primitive_cylinder_add(vertices=192,radius=2600.0,depth=240.0,end_fill_type='NOTHING',location=(0,0,120.0))
+    HZ=bpy.context.object; HZ.name='HZ'
+    try: HZ.visible_shadow=False
+    except Exception: pass
+    hmat=bpy.data.materials.new('hz'); hmat.use_nodes=True; hnt=hmat.node_tree
+    for n in list(hnt.nodes):
+        if n.bl_idname!='ShaderNodeOutputMaterial': hnt.nodes.remove(n)
+    hout=[n for n in hnt.nodes if n.bl_idname=='ShaderNodeOutputMaterial'][0]
+    hem=hnt.nodes.new('ShaderNodeEmission'); hem.inputs['Color'].default_value=(1.0,0.46,0.16,1)
+    htc=hnt.nodes.new('ShaderNodeTexCoord'); hsep=hnt.nodes.new('ShaderNodeSeparateXYZ')
+    hnt.links.new(htc.outputs['Generated'],hsep.inputs[0])
+    hmr=hnt.nodes.new('ShaderNodeMapRange'); hmr.inputs['From Min'].default_value=0.0; hmr.inputs['From Max'].default_value=0.60
+    hmr.inputs['To Min'].default_value=1.0; hmr.inputs['To Max'].default_value=0.0; hmr.clamp=True
+    hnt.links.new(hsep.outputs['Z'],hmr.inputs['Value'])
+    hpw=hnt.nodes.new('ShaderNodeMath'); hpw.operation='POWER'; hpw.inputs[1].default_value=2.0
+    hnt.links.new(hmr.outputs['Result'],hpw.inputs[0])
+    hmul=hnt.nodes.new('ShaderNodeMath'); hmul.operation='MULTIPLY'; hmul.inputs[1].default_value=0.55
+    hnt.links.new(hpw.outputs[0],hmul.inputs[0])
+    hnt.links.new(hmul.outputs[0],hem.inputs['Strength'])
+    hnt.links.new(hem.outputs[0],hout.inputs['Surface'])
+    HZ.data.materials.append(hmat)
+    PT=make_point(1.6,60.0)
+    TRK=[make_point(1.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)]
+    pa=Vector((-520,820,180)); pb=Vector((430,760,430))
+    def ppos(kk): return pa+(pb-pa)*kk
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        PT.location=ppos(k)
+        for i,tp in enumerate(TRK): tp.location=ppos(max(0.0,k-(i+1)*0.006))
+        C.location=(0,0,1.7)
+        tg.location=(-60+120*k,800,240+30*k)
+elif SHOT=='S2_OLD':
     # GEO belt crossing: Earth at origin, asteroid as bright point crossing inside GEO ring
     import random
     random.seed(7)
