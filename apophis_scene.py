@@ -44,7 +44,7 @@ bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
 SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30),'S12':(0.8,-0.35,-0.45),'S14':(0.55,-0.80,-0.12)}.get(SHOT,(0.85,0.15,-0.40))
 SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
-ATM_S={'S3':0.4,'S14':0.7}.get(SHOT,1.6)
+ATM_S={'S3':0.4,'S14':0.7,'S15':1.0}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
 sundir=-(sq@Vector((0,0,-1))).normalized()
 S.data.energy=SUN_E
@@ -53,7 +53,7 @@ def make_earth(night):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=ER,segments=128,ring_count=64)
     E=bpy.context.object; bpy.ops.object.shade_smooth()
     m=bpy.data.materials.new('e'); m.use_nodes=True; n=m.node_tree.nodes; l=m.node_tree.links
-    pb=n['Principled BSDF']; pb.inputs['Roughness'].default_value=0.42
+    pb=n['Principled BSDF']; pb.inputs['Roughness'].default_value=(0.8 if SHOT=='S15' else 0.42)
     t=n.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(EARTH_TEX)
     l.new(t.outputs['Color'],pb.inputs['Base Color'])
     if night:
@@ -93,8 +93,8 @@ def make_earth(night):
     tr=an.new('ShaderNodeBsdfTransparent'); mx=an.new('ShaderNodeMixShader'); o=an.new('ShaderNodeOutputMaterial')
     ag=an.new('ShaderNodeNewGeometry')
     ad=an.new('ShaderNodeVectorMath'); ad.operation='DOT_PRODUCT'; ad.inputs[1].default_value=(-sundir[0],-sundir[1],-sundir[2])
-    amr=an.new('ShaderNodeMapRange'); amr.inputs['From Min'].default_value=-0.05; amr.inputs['From Max'].default_value=0.45
-    amr.inputs['To Min'].default_value=(0.22 if SHOT=='S14' else 0.0); amr.inputs['To Max'].default_value=1.0
+    amr=an.new('ShaderNodeMapRange'); amr.inputs['From Min'].default_value=(-0.35 if SHOT=='S15' else -0.05); amr.inputs['From Max'].default_value=(0.6 if SHOT=='S15' else 0.45)
+    amr.inputs['To Min'].default_value=(0.22 if SHOT in ('S14','S15') else 0.0); amr.inputs['To Max'].default_value=1.0
     al.new(ag.outputs['Normal'],ad.inputs[0]); al.new(ad.outputs['Value'],amr.inputs['Value'])
     amul=an.new('ShaderNodeMath'); amul.operation='MULTIPLY'
     al.new(pw.outputs[0],amul.inputs[0]); al.new(amr.outputs['Result'],amul.inputs[1])
@@ -304,7 +304,7 @@ else:
     cn2.links.new(g1.outputs['Image'],ld.inputs['Image'])
 cn2.links.new(ld.outputs['Image'],cp.inputs['Image'])
 # ---- per-shot setup ----
-night = SHOT=='S14'  # night-side lights only for S14 (needs NIGHT_TEX arg)
+night = SHOT in ('S14','S15')  # night-side lights only for S14 (needs NIGHT_TEX arg)
 E,CL,A = make_earth(night)
 objs={}
 if SHOT=='S1':
@@ -642,6 +642,35 @@ elif SHOT=='S14':
         E.rotation_euler=(0,0,rz); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,rz+math.radians(2*k+1))
         C.location=(0.0,-26500.0+1200.0*k,3400.0)
         tg.location=(0.0,0.0,0.0)
+elif SHOT=='S15':
+    # one passage: the rock leaves along a straight line (SCHEMATIC, not a computed path), Earth stays behind. Leading Lines: dotted path converges on a far point.
+    # Rock and path beads are enlarged. 1 unit = 1 km. No text in the render.
+    E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
+    C.data.lens=40; C.data.dof.use_dof=False
+    P=make_rock(); objs['P']=P; P.scale=(3200.0,3200.0,3200.0)
+    for _m in P.data.materials:
+        if _m and _m.use_nodes:
+            for _n in _m.node_tree.nodes:
+                if _n.type=='BSDF_PRINCIPLED':
+                    _n.inputs['Emission Color'].default_value=(0.55,0.50,0.45,1.0); _n.inputs['Emission Strength'].default_value=0.35
+    pa=Vector((11000.0,2000.0,500.0)); pb=Vector((21000.0,10000.0,3500.0))
+    BE=[make_point(110.0,1.6) for i in range(14)]
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        kk=k
+        P.location=pa+(pb-pa)*kk
+        ps=3200.0+400.0*k; P.scale=(ps,ps,ps)
+        P.rotation_euler=(math.radians(20+90*k),math.radians(10),math.radians(150+40*k))
+        for i,b in enumerate(BE):
+            t=kk+(i+1)*0.07
+            b.location=pa+(pb-pa)*t
+            sz=1.7-0.9*(i/13.0)
+            b.scale=(sz,sz,sz)
+        E.rotation_euler=(0,0,math.radians(4*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(4*k+2))
+        w=max(0.0,min(1.0,(k-0.62)/0.38)); w=w*w*(3-2*w)
+        c0=Vector((0.0,-33000.0,1200.0)); t0=Vector((3500.0,0.0,600.0))
+        C.location=c0+(P.location-c0)*(0.55*w)
+        tg.location=t0+(P.location-t0)*w
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
