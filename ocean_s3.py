@@ -270,17 +270,32 @@ def r5(k):
     sizes=[0.085,0.074,0.062,0.052]
     subs=[1,3,3,3]
     esses=[4.5,4.0,3.2,2.4]
+    if OPEN_K48 is None:
+        wm=0.0
+    else:
+        uu=min(max(k,0.0)/OPEN_K48,1.0); wm=(1.0-uu)**1.6
+    dy=-0.17*wm; dz=0.23*wm
     for i,(x,y,z) in enumerate(pts):
         gm=mat('glow0',(0.9,0.95,1.0),0.2,emit=(0.80,0.90,1.0),es=esses[0]) if i==0 else mat('glow%d'%i,(0.9,0.95,1.0),0.2,emit=(0.75,0.88,1.0),es=esses[i])
-        o2=ico((x,y,z),(sizes[i],sizes[i],sizes[i]),gm,sub=subs[i])
+        o2=ico((x,y+dy,z+dz),(sizes[i],sizes[i],sizes[i]),gm,sub=subs[i])
         if i>0:
             for f1 in o2.data.polygons: f1.use_smooth=True
-        bpy.ops.object.light_add(type='POINT',location=(x,y-0.05,z))
+        bpy.ops.object.light_add(type='POINT',location=(x,y+dy-0.05,z+dz))
         L=bpy.context.object; L.data.energy=9-1.6*i; L.data.color=(0.7,0.85,1.0); L.data.shadow_soft_size=0.06
     area((-1.6,-1.6,1.8),3,1.4,(0.18,0.28,0.52),(0,0,0))
-    camera((0.0,-2.05+0.047*k,0.18-0.02*k),(0.0,0.02,0.12),lens=46,fstop=3.5)
+    cm=(0.0,-2.05+0.047*k,0.18-0.02*k); co=(0.0,-1.00,0.0)
+    tm=(0.0,0.02,0.12); to=(-0.09,-0.17,0.19+dz*0.5)
+    cl=tuple(co[i]*wm+cm[i]*(1.0-wm) for i in range(3))
+    tl=tuple(to[i]*wm+tm[i]*(1.0-wm) for i in range(3))
+    camera(cl,tl,lens=46,fstop=3.5)
 
-{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5}[SHOT](PHASE)
+NM={'R1':259,'R2':159,'R3':159,'R4':230,'R5':242}
+OPEN_K48=None
+if SHOT.endswith('o'):
+    BASE=SHOT[:2]
+    PHASE=10.0*(FRAME-1)/(NM[BASE]-1)
+    OPEN_K48=10.0*(48-1)/(NM[BASE]-1)
+{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5}[SHOT](PHASE)
 
 sc=bpy.context.scene; sc.render.engine='CYCLES'
 sc.cycles.device='CPU'; sc.cycles.samples=SAMPLES; sc.cycles.use_denoising=True
