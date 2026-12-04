@@ -454,14 +454,22 @@ elif SHOT in ('S4','S5'):
     APO.data.materials.append(emat('ad',(1.0,0.97,0.9,1),12.0))
     def move(f):
         k=(f-1)/float(NFR-1)
-        if SHOT=='S4': kk=k*0.85
-        else: kk=0.85+0.15*k
-        nu=NUC-math.radians(52)*(1-kk)
+        if SHOT=='S4': kk=k*0.85; g=k
+        else: kk=0.85+0.40*k; g=1.0+0.2*k
+        if kk<=1.0:
+            nu=NUC-math.radians(52)*(1-kk); th=THC-math.radians(70)*(1-kk)
+        else:
+            nu=NUC+math.radians(60)*(kk-1.0); th=THC+math.radians(18)*(kk-1.0)
         APO.location=apos(nu)
-        th=THC-math.radians(70)*(1-kk)
         EAO.location=(10*math.cos(th),10*math.sin(th),0.0)
-        az=math.radians(THC*57.2958+90-30+22*k) if False else math.radians(-90+14*k)
-        R=57.0-2.0*k
+        if SHOT=='S5':
+            # corridor collapses: tube thins to nothing and dims. Schematic, not a computed risk map.
+            fade=max(0.0,1.0-k)**1.4
+            COR.data.bevel_depth=0.075*max(fade,0.001)
+            cmat=COR.data.materials[0]; cmat.node_tree.nodes['Emission'].inputs['Strength'].default_value=2.6*max(fade,0.02)
+            cmat.node_tree.nodes['Emission'].inputs['Strength'].keyframe_insert('default_value',frame=f)
+        az=math.radians(-90+14*g)
+        R=57.0-2.0*g
         C.location=(R*math.sin(az)*0.35,-R*math.cos(az)*0.9,R*0.55)
         tg.location=(0.3,-2.4,0.0)
 elif SHOT=='S5_OLD':
