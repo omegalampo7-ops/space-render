@@ -542,19 +542,23 @@ elif SHOT=='S8':
     for q in range(360):
         a_=2*math.pi*q/360.0; sp8.points[q].co=(RG8*math.cos(a_),RG8*math.sin(a_),0.0,1.0)
     sp8.use_cyclic_u=True
-    GEO=bpy.data.objects.new('geo',cd8); sc.collection.objects.link(GEO); cd8.materials.append(emat8('geo',(0.35,0.75,1.0,1),1.6))
-    gm8=emat8('sat',(0.7,0.95,1.0,1),14.0)
-    for q in range(96):
-        a_=2*math.pi*q/96.0
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=420.0,segments=8,ring_count=4,location=(RG8*math.cos(a_),RG8*math.sin(a_),0.0))
+    GEO=bpy.data.objects.new('geo',cd8); sc.collection.objects.link(GEO); cd8.materials.append(emat8('geo',(0.35,0.75,1.0,1),0.5))   # S8 look change: ring line 1.6 -> 0.5 (0.31x)
+    gm8=emat8('sat',(0.7,0.95,1.0,1),4.2)   # S8 look change: glint strength 14 -> 4.2 (0.30x)
+    for q in range(64):   # S8 look change: 96 -> 64 glints, radius 420 -> 300 km
+        a_=2*math.pi*q/64.0
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=300.0,segments=8,ring_count=4,location=(RG8*math.cos(a_),RG8*math.sin(a_),0.0))
         bpy.context.object.data.materials.append(gm8)
-    PT=make_point(1100.0,60.0)
+    # S8 look change: the glowing point is replaced by the real body mesh (lit face + shadowed face, no emission), enlarged to S8_ROCK_KM long axis (0.45 km real).
+    sc.cycles.use_adaptive_sampling=False
+    S8_ROCK_KM=float(os.environ.get('S8_ROCK_KM','2600'))
+    PT=make_rock(); objs['P']=PT; PT.scale=(S8_ROCK_KM/0.45,)*3
     TRK=[make_point(1100.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)]
     def dpos(kk): return Vector((RP8,-52000.0+104000.0*kk,0.0))
     def move(f):
         k=(f-1)/float(NFR-1)
         PT.location=dpos(k)
-        for i,tp in enumerate(TRK): tp.location=dpos(max(0.0,k-(i+1)*0.010))
+        PT.rotation_euler=(math.radians(20+40*k),math.radians(10),math.radians(150+60*k))
+        for i,tp in enumerate(TRK): tp.location=dpos(max(0.0,k-0.016-(i+1)*0.010))
         E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
         el=math.radians(52.0-4.0*k); az=math.radians(8.0+6.0*k); R=150000.0-10000.0*k
         C.location=(R*math.cos(el)*math.sin(az)*-1.0,-R*math.cos(el)*math.cos(az),R*math.sin(el))
