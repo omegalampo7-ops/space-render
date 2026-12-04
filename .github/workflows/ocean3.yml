@@ -5,7 +5,7 @@ on:
       shot:
         description: "Shot to render (R1-R5)"
         type: choice
-        options: [R1, R2, R3, R4, R5]
+        options: [R1, R2, R3, R4, R5, R5o]
         default: R1
       kscale:
         description: "Phase scale: k = kscale*(frame-1)/(frames-1)"
@@ -30,6 +30,7 @@ jobs:
             R3) N=159 ;;
             R4) N=230 ;;
             R5) N=242 ;;
+            R5o) N=48 ;;
             *) echo "unknown shot: $SHOT"; exit 1 ;;
           esac
           echo "frames=$N" >> "$GITHUB_OUTPUT"
