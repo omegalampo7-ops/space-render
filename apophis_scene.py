@@ -190,13 +190,16 @@ def make_rock():
     ad = pn.new('ShaderNodeAddShader'); mo = pn['Material Output']
     pl.new(pp.outputs['BSDF'], ad.inputs[0]); pl.new(em.outputs['Emission'], ad.inputs[1]); pl.new(ad.outputs[0], mo.inputs['Surface'])
     ob.data.materials.append(pm)
-    LONG=float(os.environ.get('LONG_AXIS_KM','0'))
+    LONG=float(os.environ.get('LONG_AXIS_KM','0.45'))
     if LONG>0:
         _c=np.empty(len(ob.data.vertices)*3); ob.data.vertices.foreach_get('co',_c); _c=_c.reshape(-1,3)
         _ex=(_c.max(0)-_c.min(0))[0]; _sx=LONG/_ex; _sy=1.0/math.sqrt(_sx)
         _c[:,0]*=_sx; _c[:,1]*=_sy; _c[:,2]*=_sy
         ob.data.vertices.foreach_set('co',_c.reshape(-1)); ob.data.update()
     _c=np.empty(len(ob.data.vertices)*3); ob.data.vertices.foreach_get('co',_c); _c=_c.reshape(-1,3); _e=_c.max(0)-_c.min(0)
+    ob.data.calc_loop_triangles(); _tv=np.empty(len(ob.data.loop_triangles)*3,dtype=np.int64); ob.data.loop_triangles.foreach_get('vertices',_tv); _tv=_tv.reshape(-1,3)
+    _V=abs(np.einsum('ij,ij->i',_c[_tv[:,0]],np.cross(_c[_tv[:,1]],_c[_tv[:,2]])).sum())/6.0
+    print('MESHVOL_DEQ_KM', round(float((6*_V/math.pi)**(1/3)),4))
     print('BODYEXT_KM', _e.round(4), 'Deq', round(float(np.cbrt(_e[0]*_e[1]*_e[2])),4), 'LONG_AXIS_KM', LONG)
     return ob
 
