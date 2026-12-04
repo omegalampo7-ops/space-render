@@ -555,6 +555,41 @@ elif SHOT=='S8':
         el=math.radians(52.0-4.0*k); az=math.radians(8.0+6.0*k); R=150000.0-10000.0*k
         C.location=(R*math.cos(el)*math.sin(az)*-1.0,-R*math.cos(el)*math.cos(az),R*math.sin(el))
         tg.location=(6000.0,0,0)
+elif SHOT=='S10':
+    # "gravity bends its path, may change spin and surface": Earth to scale, a dashed straight line (path with no Earth
+    # gravity) against a bright bent path. The body is drawn about 11,500x too big (5,200 km long instead of 0.45 km) and the
+    # bend is EXAGGERATED. Schematic, not a computed trajectory. 1 unit = 1 km.
+    E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
+    C.data.lens=34; C.data.dof.use_dof=False
+    S.data.energy=6.5
+    def emat10(name,col,st):
+        m=bpy.data.materials.new(name); m.use_nodes=True; nn_=m.node_tree.nodes; nn_.clear()
+        em_=nn_.new('ShaderNodeEmission'); em_.inputs['Color'].default_value=col; em_.inputs['Strength'].default_value=st
+        o_=nn_.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(em_.outputs[0],o_.inputs[0]); return m
+    XS=46000.0
+    def xa(y): return XS-7600.0*math.exp(-(y/22000.0)**2)-14000.0*max(0.0,y/60000.0)**1.5
+    ys=[-60000.0+120000.0*q/160.0 for q in range(161)]
+    cdA=bpy.data.curves.new('bent','CURVE'); cdA.dimensions='3D'; cdA.bevel_depth=45.0; cdA.bevel_resolution=2
+    spA=cdA.splines.new('POLY'); spA.points.add(len(ys)-1)
+    for q,y in enumerate(ys): spA.points[q].co=(xa(y),y,0.0,1.0)
+    OA=bpy.data.objects.new('bent',cdA); sc.collection.objects.link(OA); cdA.materials.append(emat10('bent',(1.0,0.62,0.18,1),5.0))
+    dm=emat10('dash',(0.7,0.8,1.0,1),2.5)
+    for q in range(0,80,2):
+        y0=-60000.0+120000.0*q/80.0
+        bpy.ops.mesh.primitive_cube_add(size=1.0,location=(XS,y0+750.0,0)); b_=bpy.context.object
+        b_.scale=(40.0,1500.0,40.0); b_.data.materials.append(dm)
+    P=make_rock(); decorate(P); objs['P']=P
+    P.scale=(5200.0/0.45,5200.0/0.45,5200.0/0.45)
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        y=-44000.0+88000.0*k
+        P.location=(xa(y),y,0.0)
+        P.rotation_euler=(math.radians(20+60*k),math.radians(10),math.radians(200+160*k+420*k*k))
+        E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
+        el=math.radians(62.0-4.0*k); az=math.radians(4.0+4.0*k); R=118000.0-6000.0*k
+        tgp=Vector((16000.0,0.35*y,0.0))
+        C.location=tgp+Vector((-R*math.cos(el)*math.sin(az),-R*math.cos(el)*math.cos(az),R*math.sin(el)))
+        tg.location=tgp
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
