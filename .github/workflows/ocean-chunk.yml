@@ -1,0 +1,160 @@
+name: ocean-chunked
+# Chunked ocean shot renders. Each chunk renders frames START..END of the same camera and light keyframes
+# (ocean_motion.py keyframes still span 1..FRAMES), so chunks join without a seam.
+# Frames 1..START-1 come from the previous truncated release mp4 (base_mp4), decoded back to PNG.
+# A chunk or the assembled total that is short of the expected frames fails the run, nothing publishes.
+on:
+  workflow_dispatch:
+    inputs:
+      shot:
+        description: "Shot"
+        type: choice
+        options: [S1, S2, S3, S4]
+        default: S2
+      start:
+        description: "First frame to render"
+        type: string
+        default: "125"
+      end:
+        description: "Last frame to render (blank = last frame of the shot)"
+        type: string
+        default: ""
+      chunk:
+        description: "Frames per chunk job"
+        type: string
+        default: "30"
+      base_mp4:
+        description: "URL of the earlier truncated mp4 with frames 1..start-1 (blank when start is 1)"
+        type: string
+        default: ""
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      chunks: ${{ steps.calc.outputs.chunks }}
+      total: ${{ steps.calc.outputs.total }}
+    steps:
+      - id: calc
+        env:
+          SHOT: ${{ inputs.shot }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          CH: ${{ inputs.chunk }}
+        run: |
+          case "$SHOT" in
+            S1) T=378 ;;
+            S2) T=299 ;;
+            S3) T=328 ;;
+            S4) T=244 ;;
+            *) echo "unknown shot: $SHOT"; exit 1 ;;
+          esac
+          [ -n "$END" ] || END=$T
+          if [ "$START" -lt 1 ] || [ "$END" -gt "$T" ] || [ "$START" -gt "$END" ]; then echo "bad range $START-$END of $T"; exit 1; fi
+          echo "chunks=$(python3 -c "import json;s,e,c=$START,$END,$CH;print(json.dumps([{'s':a,'e':min(a+c-1,e)} for a in range(s,e+1,c)]))")" >> "$GITHUB_OUTPUT"
+          echo "total=$T" >> "$GITHUB_OUTPUT"
+          echo "$SHOT total $T frames, rendering $START-$END"
+  render:
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        c: ${{ fromJson(needs.setup.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blender runtime libraries
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+      - name: Install Blender 4.2.3 (controlled release asset, sha256 checked)
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 900 -o blender.tar.xz https://github.com/omegalampo7-ops/space-render/releases/download/render-toolchain-blender-4.2.3/blender-4.2.3-linux-x64.tar.xz
+          echo "3a64efd1982465395abab4259b4091d5c8c56054c7267e9633e4f702a71ea3f4  blender.tar.xz" | sha256sum -c -
+          tar -xf blender.tar.xz
+          rm -f blender.tar.xz
+          ./blender-4.2.3-linux-x64/blender --version | head -2
+      - name: Render chunk
+        env:
+          SHOT: ${{ inputs.shot }}
+          TOTAL: ${{ needs.setup.outputs.total }}
+          S: ${{ matrix.c.s }}
+          E: ${{ matrix.c.e }}
+        run: |
+          mkdir -p out
+          START=$(date +%s)
+          timeout 18000 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_motion.py -- "$SHOT" "$TOTAL" "out/${SHOT}_" 1080 1920 24 "$S" "$E"
+          echo "elapsed $(( $(date +%s) - START )) seconds"
+          N=$(ls out/*.png 2>/dev/null | wc -l); W=$(( E - S + 1 ))
+          echo "frames written: $N expected: $W"
+          [ "$N" -eq "$W" ] || { echo "CHUNK SHORT"; exit 1; }
+          test -s "$(printf 'out/%s_%04d.png' "$SHOT" "$S")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ inputs.shot }}-${{ matrix.c.s }}
+          path: out/*.png
+          retention-days: 3
+  assemble:
+    needs: [setup, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned FFmpeg N-129473-g979c397ce7
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o ffmpeg.tar.xz https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-N-129473-g979c397ce7-linux64-gpl.tar.xz
+          echo '0a249af2e77dd73d531a67c4ad69eac97c602cbcc5708715ca05fdccada07d08  ffmpeg.tar.xz' | sha256sum -c -
+          mkdir -p ffmpeg-static
+          tar -xJf ffmpeg.tar.xz -C ffmpeg-static --strip-components=1
+          rm -f ffmpeg.tar.xz
+          echo "$PWD/ffmpeg-static/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-${{ inputs.shot }}-*
+          merge-multiple: true
+          path: out
+      - name: Earlier frames from the truncated mp4
+        env:
+          SHOT: ${{ inputs.shot }}
+          START: ${{ inputs.start }}
+          BASE: ${{ inputs.base_mp4 }}
+        run: |
+          if [ "$START" -gt 1 ]; then
+            [ -n "$BASE" ] || { echo "base_mp4 required when start > 1"; exit 1; }
+            curl -fsSL --retry 5 --retry-all-errors --max-time 300 -o base.mp4 "$BASE"
+            have=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 base.mp4)
+            echo "base has $have frames, need $(( START - 1 ))"
+            [ "$have" -eq $(( START - 1 )) ] || { echo "BASE FRAME COUNT MISMATCH"; exit 1; }
+            ffmpeg -y -i base.mp4 -start_number 1 -frames:v $(( START - 1 )) "out/${SHOT}_%04d.png"
+          fi
+      - name: Encode
+        env:
+          SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ needs.setup.outputs.total }}
+          END: ${{ inputs.end }}
+        run: |
+          [ -n "$END" ] || END=$FRAMES
+          N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N expected=$END"
+          [ "$N" -eq "$END" ] || { echo "TRUNCATED: $N of $END frames, refusing to publish"; exit 1; }
+          ffmpeg -y -framerate 24 -start_number 1 -i "out/${SHOT}_%04d.png" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p "ocean_${SHOT}.mp4"
+          ffmpeg -y -i "ocean_${SHOT}.mp4" -vf "select=eq(n\,0)" -fps_mode passthrough -frames:v 1 "still_${SHOT}_first.png"
+          out=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 "ocean_${SHOT}.mp4"); echo "mp4 frames=$out"
+          [ "$out" -eq "$END" ]
+          ls -l "ocean_${SHOT}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocean-${{ inputs.shot }}-full
+          path: |
+            ocean_${{ inputs.shot }}.mp4
+            still_${{ inputs.shot }}_first.png
+          retention-days: 7
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHOT: ${{ inputs.shot }}
+          START: ${{ inputs.start }}
+        run: |
+          TAG="ocean-short1-${SHOT}-full-run-${{ github.run_id }}"
+          gh release create "$TAG" "ocean_${SHOT}.mp4" "still_${SHOT}_first.png" --repo "${{ github.repository }}" --title "$TAG" --notes "Short 1 shot ${SHOT}, complete. Frames 1 to $(( START - 1 )) decoded from the earlier truncated release, the rest rendered in chunks with the same keyframes. 1080x1920, 24 fps, 24 samples."
