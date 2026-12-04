@@ -45,7 +45,7 @@ bpy.ops.mesh.primitive_uv_sphere_add(radius=ER*1.004,segments=96,ring_count=48,l
 CL=bpy.context.object; bpy.ops.object.shade_smooth()
 cm=bpy.data.materials.new('c'); cm.use_nodes=True; cn=cm.node_tree.nodes; cl=cm.node_tree.links; cn.clear()
 ct=cn.new('ShaderNodeTexImage'); ct.image=bpy.data.images.load(CLOUD_TEX)
-cpb=cn.new('ShaderNodeBsdfPrincipled'); cpb.inputs['Roughness'].default_value=0.9
+cpb=cn.new('ShaderNodeBsdfPrincipled'); cpb.inputs['Roughness'].default_value=0.9; cpb.inputs['Base Color'].default_value=(0.82,0.84,0.88,1)
 ctr=cn.new('ShaderNodeBsdfTransparent'); cmx=cn.new('ShaderNodeMixShader'); co=cn.new('ShaderNodeOutputMaterial')
 cl.new(ct.outputs['Color'],cmx.inputs['Fac']); cl.new(ctr.outputs[0],cmx.inputs[1]); cl.new(cpb.outputs[0],cmx.inputs[2]); cl.new(cmx.outputs[0],co.inputs[0])
 CL.data.materials.append(cm)
@@ -63,7 +63,7 @@ A.data.materials.append(am)
 random.seed(4)
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7,radius=0.17,location=(0,0,0))
 P=bpy.context.object; bpy.ops.object.shade_smooth()
-P.scale=(1.75,0.8,0.85)
+P.scale=(1.5,0.95,0.95)
 t1=bpy.data.textures.new('t1','CLOUDS'); t1.noise_scale=1.15; t1.noise_depth=5
 d1=P.modifiers.new('d1','DISPLACE'); d1.texture=t1; d1.strength=0.065
 t2=bpy.data.textures.new('t2','CLOUDS'); t2.noise_scale=2.8; t2.noise_depth=4
@@ -77,16 +77,16 @@ nn=pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value=10; nn.inputs[
 rr=pn.new('ShaderNodeValToRGB'); rr.color_ramp.elements[0].color=(0.09,0.075,0.062,1); rr.color_ramp.elements[1].color=(0.42,0.36,0.29,1)
 bp=pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=1.0; bp.inputs['Distance'].default_value=0.1
 vf=pn.new('ShaderNodeTexVoronoi'); vf.feature='F1'; vf.inputs['Scale'].default_value=3.2
-cr1=pn.new('ShaderNodeValToRGB'); cr1.color_ramp.elements[0].position=0.28; cr1.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr1.color_ramp.elements[1].position=0.44; cr1.color_ramp.elements[1].color=(1,1,1,1); cr1.color_ramp.interpolation='EASE'
-bp2=pn.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value=1.0; bp2.inputs['Distance'].default_value=0.08
+cr1=pn.new('ShaderNodeValToRGB'); cr1.color_ramp.elements[0].position=0.24; cr1.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr1.color_ramp.elements[1].position=0.55; cr1.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr1.color_ramp.interpolation='EASE'
+bp2=pn.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value=0.75; bp2.inputs['Distance'].default_value=0.06
 vf2=pn.new('ShaderNodeTexVoronoi'); vf2.feature='F1'; vf2.inputs['Scale'].default_value=12
 cr2=pn.new('ShaderNodeValToRGB'); cr2.color_ramp.elements[0].position=0.33; cr2.color_ramp.elements[0].color=(0.1,0.1,0.1,1); cr2.color_ramp.elements[1].position=0.46; cr2.color_ramp.elements[1].color=(1,1,1,1); cr2.color_ramp.interpolation='EASE'
 bp3=pn.new('ShaderNodeBump'); bp3.inputs['Strength'].default_value=0.9; bp3.inputs['Distance'].default_value=0.03
 nn2=pn.new('ShaderNodeTexNoise'); nn2.inputs['Scale'].default_value=60; nn2.inputs['Detail'].default_value=8; nn2.inputs['Roughness'].default_value=0.8
 bp4=pn.new('ShaderNodeBump'); bp4.inputs['Strength'].default_value=0.8; bp4.inputs['Distance'].default_value=0.015
 vf3=pn.new('ShaderNodeTexVoronoi'); vf3.feature='F1'; vf3.inputs['Scale'].default_value=2.2
-cr3=pn.new('ShaderNodeValToRGB'); cr3.color_ramp.elements[0].position=0.20; cr3.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr3.color_ramp.elements[1].position=0.55; cr3.color_ramp.elements[1].color=(1,1,1,1); cr3.color_ramp.interpolation='EASE'
-bp5=pn.new('ShaderNodeBump'); bp5.inputs['Strength'].default_value=1.0; bp5.inputs['Distance'].default_value=0.12
+cr3=pn.new('ShaderNodeValToRGB'); cr3.color_ramp.elements[0].position=0.18; cr3.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr3.color_ramp.elements[1].position=0.60; cr3.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr3.color_ramp.interpolation='EASE'
+bp5=pn.new('ShaderNodeBump'); bp5.inputs['Strength'].default_value=0.85; bp5.inputs['Distance'].default_value=0.10
 pl.new(tco.outputs['Object'],nn.inputs['Vector']); pl.new(nn.outputs['Fac'],rr.inputs['Fac']); pl.new(rr.outputs[0],pp.inputs['Base Color'])
 pl.new(nn.outputs['Fac'],bp.inputs['Height']); pl.new(bp.outputs[0],bp2.inputs['Normal'])
 pl.new(tco.outputs['Object'],vf.inputs['Vector']); pl.new(vf.outputs['Distance'],cr1.inputs['Fac']); pl.new(cr1.outputs[0],bp2.inputs['Height'])
@@ -95,7 +95,7 @@ pl.new(tco.outputs['Object'],nn2.inputs['Vector']); pl.new(nn2.outputs['Fac'],bp
 # ---- layout ----
 E.location=(4200,D*0.97,-11800); A.location=E.location; CL.location=E.location
 bpy.ops.object.light_add(type='SUN',location=(0,0,0)); S=bpy.context.object
-S.data.energy=7.5; S.data.angle=math.radians(1.0)
+S.data.energy=7.5; S.data.angle=math.radians(2.0)
 sq=Vector((0.85,0.15,-0.40)).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
 sundir=-(sq@Vector((0,0,-1)))
 # visible sun disc
@@ -107,7 +107,7 @@ so=sn.new('ShaderNodeOutputMaterial'); sm.node_tree.links.new(se.outputs[0],so.i
 SD.data.materials.append(sm)
 # earthshine fill
 bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-F.data.energy=1.2e10; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+F.data.energy=2.5e10; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
 F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
 # ---- camera ----
 bpy.ops.object.camera_add(); C=bpy.context.object; sc.camera=C
