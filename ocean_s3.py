@@ -5,6 +5,7 @@ SHOT=argv[0] if argv else 'Q1'; FRAME=int(argv[1]) if len(argv)>1 else 40
 PREFIX=argv[2] if len(argv)>2 else '/tmp/s3'
 W=int(argv[3]) if len(argv)>3 else 540; H=int(argv[4]) if len(argv)>4 else 960
 SAMPLES=int(argv[5]) if len(argv)>5 else 16
+PHASE=float(argv[6]) if len(argv)>6 else 0.0
 random.seed(9)
 for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
 
@@ -275,7 +276,7 @@ def r5(k):
     area((-1.6,-1.6,1.8),3,1.4,(0.18,0.28,0.52),(0,0,0))
     camera((0.0,-2.05,0.18-0.02*k),(0.0,0.10,0.35),lens=52,fstop=3.5)
 
-{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5}[SHOT](0.0)
+{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5}[SHOT](PHASE)
 
 sc=bpy.context.scene; sc.render.engine='CYCLES'
 sc.cycles.device='CPU'; sc.cycles.samples=SAMPLES; sc.cycles.use_denoising=True
