@@ -35,8 +35,8 @@ nt.links.new(bg.outputs[0],out.inputs[0])
 # ---- sun ----
 bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
-SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,0.15,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.3,-1.0,-0.15)}[SHOT]
-SUN_E={'S3':1.2}.get(SHOT,7.5)
+SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.3,-1.0,-0.15)}[SHOT]
+SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
 ATM_S={'S3':0.4}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
 sundir=-(sq@Vector((0,0,-1))).normalized()
@@ -59,7 +59,13 @@ def make_earth(night):
         em=n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value=2.0
         ads=n.new('ShaderNodeAddShader'); o=n.get('Material Output') or n.new('ShaderNodeOutputMaterial')
         l.new(geo.outputs['Normal'],vm.inputs[0]); l.new(vm.outputs['Value'],mr.inputs['Value'])
-        l.new(mr.outputs['Result'],mul.inputs[0]); l.new(tn.outputs['Color'],ramp.inputs['Fac']); l.new(ramp.outputs[0],mul.inputs[1])
+        sep=n.new('ShaderNodeSeparateRGB'); l.new(t.outputs['Color'],sep.inputs[0])
+        s1=n.new('ShaderNodeMath'); s1.operation='SUBTRACT'; l.new(sep.outputs['R'],s1.inputs[0]); l.new(sep.outputs['B'],s1.inputs[1])
+        s2=n.new('ShaderNodeMath'); s2.operation='SUBTRACT'; l.new(sep.outputs['G'],s2.inputs[0]); l.new(sep.outputs['B'],s2.inputs[1])
+        sm=n.new('ShaderNodeMath'); sm.operation='ADD'; l.new(s1.outputs[0],sm.inputs[0]); l.new(s2.outputs[0],sm.inputs[1])
+        sc2=n.new('ShaderNodeMath'); sc2.operation='MULTIPLY'; sc2.inputs[1].default_value=2.0; sc2.use_clamp=True; l.new(sm.outputs[0],sc2.inputs[0])
+        lm=n.new('ShaderNodeMath'); lm.operation='MULTIPLY'; l.new(ramp.outputs[0],lm.inputs[0]); l.new(sc2.outputs[0],lm.inputs[1])
+        l.new(mr.outputs['Result'],mul.inputs[0]); l.new(tn.outputs['Color'],ramp.inputs['Fac']); l.new(lm.outputs[0],mul.inputs[1])
         l.new(mul.outputs[0],em.inputs['Color']); l.new(pb.outputs[0],ads.inputs[0]); l.new(em.outputs[0],ads.inputs[1]); l.new(ads.outputs[0],o.inputs[0])
     E.data.materials.append(m)
     bpy.ops.mesh.primitive_uv_sphere_add(radius=ER*1.004,segments=96,ring_count=48)
@@ -96,7 +102,7 @@ def make_rock():
     tco=pn.new('ShaderNodeTexCoord')
     nn=pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value=10; nn.inputs['Detail'].default_value=14
     rr=pn.new('ShaderNodeValToRGB'); rr.color_ramp.elements[0].color=(0.09,0.075,0.062,1); rr.color_ramp.elements[1].color=(0.42,0.36,0.29,1)
-    bp=pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=0.55; bp.inputs['Distance'].default_value=0.05
+    bp=pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=0.65; bp.inputs['Distance'].default_value=0.065
     vf=pn.new('ShaderNodeTexVoronoi'); vf.feature='F1'; vf.inputs['Scale'].default_value=3.2
     cr1=pn.new('ShaderNodeValToRGB'); cr1.color_ramp.elements[0].position=0.24; cr1.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr1.color_ramp.elements[1].position=0.55; cr1.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr1.color_ramp.interpolation='EASE'
     bp2=pn.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value=0.45; bp2.inputs['Distance'].default_value=0.04
@@ -120,7 +126,7 @@ def make_point(radius,strength):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=radius,segments=16,ring_count=8)
     o=bpy.context.object
     m=bpy.data.materials.new('pt'); m.use_nodes=True; mn=m.node_tree.nodes; mn.clear()
-    me=mn.new('ShaderNodeEmission'); me.inputs['Color'].default_value=(1,0.98,0.92,1); me.inputs['Strength'].default_value=strength
+    me=mn.new('ShaderNodeEmission'); me.inputs['Color'].default_value=(1.0,0.93,0.78,1); me.inputs['Strength'].default_value=strength
     mo=mn.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(me.outputs[0],mo.inputs[0])
     o.data.materials.append(m)
     return o
@@ -136,8 +142,12 @@ g1=cn2.nodes.new('CompositorNodeGlare'); g1.glare_type='FOG_GLOW'; g1.quality='H
 g2=cn2.nodes.new('CompositorNodeGlare'); g2.glare_type='STREAKS'; g2.quality='HIGH'; g2.threshold=3.0; g2.streaks=6; g2.angle_offset=0.4; g2.fade=0.93; g2.mix=0
 ld=cn2.nodes.new('CompositorNodeLensdist'); ld.inputs['Dispersion'].default_value=0.008
 cp=cn2.nodes.new('CompositorNodeComposite')
-cn2.links.new(rl.outputs['Image'],g1.inputs['Image']); cn2.links.new(g1.outputs['Image'],g2.inputs['Image'])
-cn2.links.new(g2.outputs['Image'],ld.inputs['Image']); cn2.links.new(ld.outputs['Image'],cp.inputs['Image'])
+cn2.links.new(rl.outputs['Image'],g1.inputs['Image'])
+if SHOT in ('S1','S4','S5'):
+    cn2.links.new(g1.outputs['Image'],g2.inputs['Image']); cn2.links.new(g2.outputs['Image'],ld.inputs['Image'])
+else:
+    cn2.links.new(g1.outputs['Image'],ld.inputs['Image'])
+cn2.links.new(ld.outputs['Image'],cp.inputs['Image'])
 # ---- per-shot setup ----
 night = SHOT=='S3' and os.environ.get('NIGHT','1')=='1'
 E,CL,A = make_earth(night)
@@ -164,26 +174,32 @@ elif SHOT=='S2':
     RG=42157.0
     for i in range(110):
         th=random.uniform(0,2*math.pi); zr=random.uniform(-0.02,0.02)
-        s=make_point(250,3.0)
+        s=make_point(250,1.5)
         s.location=(RG*math.cos(th),RG*math.sin(th),RG*zr)
-    P=make_point(800,7); objs['P']=P
+    P=make_point(800,5); objs['P']=P
+    TR=[make_point(800*(0.8**i),5*(0.55**i)) for i in range(1,7)]
     C.data.lens=45; C.data.dof.use_dof=False
     pa=Vector((-85000,-15000,18000)); pb=Vector((45000,52000,18500))
     def move(f):
         k=(f-1)/359.0
         P.location=pa+(pb-pa)*k
+        for i,tp in enumerate(TR):
+            tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
         dolly=1.0-0.10*k
         C.location=(0,-85000*dolly,30000*dolly)
         tg.location=(0,0,0)
         E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
 elif SHOT=='S3':
     # surface POV: night side, city lights, asteroid point crossing the sky
-    P=make_point(300,15); objs['P']=P
+    P=make_point(300,6); objs['P']=P
+    TR=[make_point(300*(0.8**i),6*(0.55**i)) for i in range(1,7)]
     C.data.lens=32; C.data.dof.use_dof=False
     pa=Vector((-8000,6000,6500)); pb=Vector((8000,10000,7500))
     def move(f):
         k=(f-1)/359.0
         P.location=pa+(pb-pa)*k
+        for i,tp in enumerate(TR):
+            tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
         C.location=(0,-14000,6000)
         tg.location=(0,2000,500)
         E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
@@ -191,10 +207,10 @@ elif SHOT=='S3':
 elif SHOT=='S4':
     # close flyby: camera rides alongside the tumbling rock
     P=make_rock(); objs['P']=P
-    E.location=(8000,42000,-6000); CL.location=E.location; A.location=E.location
+    E.location=(1500,42000,-5000); CL.location=E.location; A.location=E.location
     C.data.lens=55; C.data.dof.use_dof=True; C.data.dof.focus_object=P; C.data.dof.aperture_fstop=14
     bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=2.5e10; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    F.data.energy=9e9; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/359.0
@@ -217,7 +233,8 @@ elif SHOT=='S5':
         E.rotation_euler=(0,0,math.radians(4*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(4*k+2))
 elif SHOT=='S6':
     # departure: rock point recedes toward the Moon; Earth + Moon wide
-    P=make_point(250,8); objs['P']=P
+    P=make_point(250,5); objs['P']=P
+    TR=[make_point(250*(0.8**i),5*(0.55**i)) for i in range(1,7)]
     bpy.ops.mesh.primitive_uv_sphere_add(radius=5000,segments=64,ring_count=32,location=(55000,70000,27000))
     M=bpy.context.object; bpy.ops.object.shade_smooth()
     mm=bpy.data.materials.new('m'); mm.use_nodes=True; mmn=mm.node_tree.nodes
@@ -228,6 +245,9 @@ elif SHOT=='S6':
     def move(f):
         k=(f-1)/359.0
         P.location=pa+(pb-pa)*(k*k)
+        for i,tp in enumerate(TR):
+            kk=max(0.0,k-(i+1)*0.012)
+            tp.location=pa+(pb-pa)*(kk*kk)
         C.location=(-20000,-35000,12000)
         tg.location=(7500,6500,9000)
         E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
