@@ -21,10 +21,23 @@ References DAMIT lists for this model:
 - Durech et al. 2026, "The spin state of asteroid Apophis and a prediction of its change during the 2029 close encounter with Earth", Astronomy and Astrophysics 709, A278
 - Broz et al. 2026, "Apophis source population and Earth encounter frequency of Apophis-like bodies", Astronomy and Astrophysics 708, A162
 
+## Both Apophis entries in DAMIT, side by side
+
+The asteroid has exactly two tumblers and no convex models in the models table. The related endpoint lists only these two, ids 3 and 6.
+
+| tumbler id | spin parameters | reference | vertices | faces | extents | axis ratios | calibrated size |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | lambda 250, beta -75, P_phi 27.38 h, P_psi 263 h, t0 2456284.7 | Pravec et al. 2014 | 1,014 | 2,024 | 1.8942 x 1.3174 x 1.1381 | 1.00 : 0.70 : 0.60 | none. The record says calibrated size 0 (No), so the file's units are arbitrary and its size must not be quoted |
+| 6 | lambda 246.8, beta -87.2, P_phi 27.3743 h, P_psi 262.168 h, t0 2456300.555 | Broz et al. 2026, Durech et al. 2026 | 882 | 1,760 | 0.5468 x 0.4316 x 0.3573 km | 1.00 : 0.79 : 0.65 | D = 0.417 +/- 0.014 km, and the mesh reproduces it |
+
+Both entries put the long axis on the first component.
+
+A third file turned up on Dec 4 in the production agent's work: 1,006 vertices, extents 7.319 x 8.833 x 14.543, axis ratios 1.99 : 1.21 : 1.00, long axis on the third component. It matches neither entry above, in vertex count, in ratios, or in axis order. It is not either Apophis tumbler and must not be used as this asteroid's shape. The URL it came from settles which object it is; the vertex count alone already rules out both Apophis models.
+
 ## Files
 
-- apophis_damit_t6.obj - the model as a Wavefront OBJ, v and f lines, 1-based indices. 882 vertices, 1760 triangular faces, closed manifold, coordinates in km. Converted here from DAMIT's text format, nothing else changed.
-- apophis_damit_t6_shape.txt - the file as downloaded, byte for byte, sha256 43988e263f7dbea72a5a78d4702a07c13f01b280717fa882ed9bd887e053f796. DAMIT serves it under the name shape.obj, but it is their own text format: a header line "882 1760", then 882 vertex lines, then 1760 face lines.
+- apophis_damit_tumbler6.obj - the model as a Wavefront OBJ, v and f lines, 1-based indices. 882 vertices, 1760 triangular faces, closed manifold, coordinates in km. Converted here from DAMIT's text format, nothing else changed.
+- apophis_damit_tumbler6_shape.txt - the file as downloaded, byte for byte, sha256 43988e263f7dbea72a5a78d4702a07c13f01b280717fa882ed9bd887e053f796. DAMIT serves it under the name shape.obj, but it is their own text format: a header line "882 1760", then 882 vertex lines, then 1760 face lines.
 
 ## Measured geometry of this model
 
