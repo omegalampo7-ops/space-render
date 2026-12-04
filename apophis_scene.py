@@ -551,7 +551,7 @@ elif SHOT=='S8':
         bpy.context.object.data.materials.append(gm8)
     # S8 look change: the glowing point is replaced by the real body mesh (lit face + shadowed face, no emission), enlarged to S8_ROCK_KM long axis (0.45 km real).
     sc.cycles.use_adaptive_sampling=False
-    S8_ROCK_KM=float(os.environ.get('S8_ROCK_KM','2600'))
+    S8_ROCK_KM=float(os.environ.get('S8_ROCK_KM','1800'))
     PT=make_rock(); objs['P']=PT; PT.scale=(S8_ROCK_KM/0.45,)*3
     TRK=[make_point(1100.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)] if os.environ.get('S8_TRAIL','0')=='1' else []
     def dpos(kk): return Vector((RP8,-52000.0+104000.0*kk,0.0))
