@@ -15,6 +15,20 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - name: Frame count for this shot
+        id: fc
+        env:
+          SHOT: ${{ inputs.shot }}
+        run: |
+          case "$SHOT" in
+            S1) N=378 ;;
+            S2) N=299 ;;
+            S3) N=328 ;;
+            S4) N=244 ;;
+            *) echo "unknown shot: $SHOT"; exit 1 ;;
+          esac
+          echo "frames=$N" >> "$GITHUB_OUTPUT"
+          echo "$SHOT renders $N frames"
       - name: Install Blender 4.2.3 and ffmpeg
         run: |
           sudo apt-get update -y
@@ -25,20 +39,22 @@ jobs:
             echo "archive bad on try $try"; rm -f blender.tar.xz; sleep 10
           done
           tar -xf blender.tar.xz
-      - name: Render 600 frames
+      - name: Render
         env:
           SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
         run: |
           mkdir -p out
           START=$(date +%s)
-          timeout 19800 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_motion.py -- "$SHOT" 600 "out/${SHOT}_" 1080 1920 24 || echo "render stopped early"
+          timeout 19800 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_motion.py -- "$SHOT" "$FRAMES" "out/${SHOT}_" 1080 1920 24 || echo "render stopped early"
           echo "elapsed $(( $(date +%s) - START )) seconds"
           echo "frames written: $(ls out/*.png 2>/dev/null | wc -l)"
       - name: Encode
         env:
           SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
         run: |
-          N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N"
+          N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N expected=$FRAMES"
           ffmpeg -y -framerate 24 -i "out/${SHOT}_%04d.png" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p "ocean_${SHOT}.mp4"
           ffmpeg -y -i "ocean_${SHOT}.mp4" -vf "select=eq(n\,0)" -vsync 0 "still_${SHOT}_first.png"
           ls -l "ocean_${SHOT}.mp4"
@@ -53,6 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
         run: |
           TAG="ocean-short1-${SHOT}-run-${{ github.run_id }}"
-          gh release create "$TAG" "ocean_${SHOT}.mp4" "still_${SHOT}_first.png" --repo "${{ github.repository }}" --title "$TAG" --notes "Short 1 shot ${SHOT}: 600 frames at 24 fps, 1080x1920, 24 samples, denoised." || true
+          gh release create "$TAG" "ocean_${SHOT}.mp4" "still_${SHOT}_first.png" --repo "${{ github.repository }}" --title "$TAG" --notes "Short 1 shot ${SHOT}: ${FRAMES} frames at 24 fps, 1080x1920, 24 samples, denoised." || true
