@@ -1,0 +1,76 @@
+# One-frame sample comparison: identical frame at 96, 64 and 48 samples.
+# Test-only workflow. Renders S1 frame 100 three times with everything else identical,
+# then publishes the three PNGs as assets so production can do its own 1:1 crops.
+name: sample-test
+on:
+  workflow_dispatch:
+    inputs:
+      frame:
+        description: "Frame number to render"
+        default: "100"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        samples: [96, 64, 48]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 4.2.3
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+          for try in 1 2 3 4 5; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 600 \
+              -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+            if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok (try $try)"; break; fi
+            echo "archive bad on try $try, retrying"; rm -f blender.tar.xz; sleep 10
+          done
+          xz -t blender.tar.xz
+          tar xf blender.tar.xz
+      - name: Fetch textures
+        run: |
+          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o earth.jpg 'https://upload.wikimedia.org/wikipedia/commons/5/56/Blue_Marble_Next_Generation_%2B_topography_%2B_bathymetry.jpg'
+          test -s earth.jpg
+          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg' || true
+          file clouds.jpg | grep -q JPEG || curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg'
+          test -s clouds.jpg
+          test -s night2k.jpg
+      - name: Render frame
+        env:
+          SAMPLES: ${{ matrix.samples }}
+          FRAME: ${{ inputs.frame }}
+        run: |
+          mkdir -p out
+          NIGHT=1 ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- S1 "$FRAME" "$FRAME" "$SAMPLES" "out/s${SAMPLES}_" 1080 1920 earth.jpg clouds.jpg night2k.jpg
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-${{ matrix.samples }}
+          path: out/*.png
+          retention-days: 7
+  publish:
+    needs: render
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-*
+          merge-multiple: true
+          path: pngs
+      - name: List
+        run: ls -la pngs
+      - name: Publish as a GitHub Release (plain download URLs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="sample-test-${{ github.run_id }}"
+          gh release create "$TAG" pngs/*.png \
+            --repo "${{ github.repository }}" \
+            --title "Sample test $TAG" \
+            --notes "S1 frame ${{ inputs.frame }} rendered at 96, 64 and 48 samples, identical otherwise: same scene file, 1080x1920, same denoiser. Test-only, not part of the film."
