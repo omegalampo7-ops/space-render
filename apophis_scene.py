@@ -542,17 +542,18 @@ elif SHOT=='S8':
     for q in range(360):
         a_=2*math.pi*q/360.0; sp8.points[q].co=(RG8*math.cos(a_),RG8*math.sin(a_),0.0,1.0)
     sp8.use_cyclic_u=True
-    GEO=bpy.data.objects.new('geo',cd8); sc.collection.objects.link(GEO); cd8.materials.append(emat8('geo',(0.35,0.75,1.0,1),0.5))   # S8 look change: ring line 1.6 -> 0.5 (0.31x)
-    gm8=emat8('sat',(0.7,0.95,1.0,1),4.2)   # S8 look change: glint strength 14 -> 4.2 (0.30x)
-    for q in range(64):   # S8 look change: 96 -> 64 glints, radius 420 -> 300 km
-        a_=2*math.pi*q/64.0
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=300.0,segments=8,ring_count=4,location=(RG8*math.cos(a_),RG8*math.sin(a_),0.0))
+    GEO=bpy.data.objects.new('geo',cd8); sc.collection.objects.link(GEO); cd8.materials.append(emat8('geo',(0.35,0.75,1.0,1),float(os.environ.get('S8_RING_LINE','0.5'))))   # S8 look change: ring line 1.6 -> 0.5 (0.31x)
+    gm8=emat8('sat',(0.7,0.95,1.0,1),float(os.environ.get('S8_RING_DOT','4.2')))   # S8 look change: glint strength 14 -> 4.2 (0.30x)
+    NG8=int(os.environ.get('S8_RING_N','64')); RD8=float(os.environ.get('S8_RING_R','300'))
+    for q in range(NG8):   # S8 look change: 96 -> 64 glints, radius 420 -> 300 km
+        a_=2*math.pi*q/float(NG8)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=RD8,segments=8,ring_count=4,location=(RG8*math.cos(a_),RG8*math.sin(a_),0.0))
         bpy.context.object.data.materials.append(gm8)
     # S8 look change: the glowing point is replaced by the real body mesh (lit face + shadowed face, no emission), enlarged to S8_ROCK_KM long axis (0.45 km real).
     sc.cycles.use_adaptive_sampling=False
     S8_ROCK_KM=float(os.environ.get('S8_ROCK_KM','2600'))
     PT=make_rock(); objs['P']=PT; PT.scale=(S8_ROCK_KM/0.45,)*3
-    TRK=[make_point(1100.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)]
+    TRK=[make_point(1100.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)] if os.environ.get('S8_TRAIL','0')=='1' else []
     def dpos(kk): return Vector((RP8,-52000.0+104000.0*kk,0.0))
     def move(f):
         k=(f-1)/float(NFR-1)
