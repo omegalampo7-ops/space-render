@@ -294,7 +294,7 @@ g2=cn2.nodes.new('CompositorNodeGlare'); g2.glare_type='STREAKS'; g2.quality='HI
 ld=cn2.nodes.new('CompositorNodeLensdist'); ld.inputs['Dispersion'].default_value=0.008
 cp=cn2.nodes.new('CompositorNodeComposite')
 cn2.links.new(rl.outputs['Image'],g1.inputs['Image'])
-if SHOT in ('S1','S4','S5'):
+if SHOT in ('S1',):
     cn2.links.new(g1.outputs['Image'],g2.inputs['Image']); cn2.links.new(g2.outputs['Image'],ld.inputs['Image'])
 else:
     cn2.links.new(g1.outputs['Image'],ld.inputs['Image'])
@@ -414,25 +414,57 @@ elif SHOT=='S3':
         C.location=(r*math.sin(ang),-r*math.cos(ang),0.12-0.04*k)
         tg.location=(0.06,0,-0.01)
         P.rotation_euler=(math.radians(8+8*k),math.radians(-6+5*k),math.radians(25+35*k))
-elif SHOT=='S4':
-    # close flyby: camera rides alongside the tumbling rock
-    P=make_rock(); decorate(P); objs['P']=P
-    E.location=(1500,42000,-5000); CL.location=E.location; A.location=E.location
-    C.data.lens=55; C.data.dof.use_dof=True; C.data.dof.focus_object=P; C.data.dof.aperture_fstop=14
-    bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=0.0; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
-    bpy.ops.object.light_add(type='AREA', location=(1.9,0.55,-0.35)); G=bpy.context.object
-    G.data.energy=9.0; G.data.size=2.6; G.data.color=(0.45,0.62,1.0)
-    G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
-    F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
+elif SHOT in ('S4','S5'):
+    # orbit diagram, built once for S4 and S5. SCHEMATIC: real orbit shape (JPL SBDB: a=0.922 AU, e=0.191, i=3.34 deg, w=127 deg),
+    # but the meeting geometry and the corridor are illustrative, not a computed 2004 risk map. 1 AU = 10 units.
+    for _o in (E,CL,A): _o.hide_render=True
+    S.data.energy=0.0
+    C.data.dof.use_dof=False; C.data.lens=35
+    AA=0.922; EE=0.191; PP=AA*(1-EE*EE); OM=math.radians(127.0); INC=math.radians(3.34)
+    def apos(nu):
+        r=PP/(1+EE*math.cos(nu))*10.0; an=nu+OM
+        x=r*math.cos(an); y=r*math.sin(an)
+        return Vector((x,y*math.cos(INC),y*math.sin(INC)))
+    NUC=-math.acos((PP-1.0)/EE)
+    THC=NUC+OM
+    def emat(name,col,st):
+        m=bpy.data.materials.new(name); m.use_nodes=True; nn_=m.node_tree.nodes; nn_.clear()
+        em_=nn_.new('ShaderNodeEmission'); em_.inputs['Color'].default_value=col; em_.inputs['Strength'].default_value=st
+        o_=nn_.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(em_.outputs[0],o_.inputs[0]); return m
+    def curve(name,pts,bev,mat,radii=None,cyc=False):
+        cd=bpy.data.curves.new(name,'CURVE'); cd.dimensions='3D'; cd.bevel_depth=bev; cd.bevel_resolution=3
+        sp=cd.splines.new('POLY'); sp.points.add(len(pts)-1)
+        for q,(pt) in enumerate(pts):
+            sp.points[q].co=(pt[0],pt[1],pt[2],1.0)
+            if radii: sp.points[q].radius=radii[q]
+        sp.use_cyclic_u=cyc
+        ob_=bpy.data.objects.new(name,cd); sc.collection.objects.link(ob_); cd.materials.append(mat); return ob_
+    N_=240
+    curve('eo',[(10*math.cos(2*math.pi*q/N_),10*math.sin(2*math.pi*q/N_),0.0) for q in range(N_)],0.045,emat('eo',(0.30,0.55,1.0,1),3.0),cyc=True)
+    curve('ao',[apos(2*math.pi*q/N_) for q in range(N_)],0.045,emat('ao',(0.95,0.95,1.0,1),2.4),cyc=True)
+    # risk corridor: swells along the Apophis orbit ahead of the meeting point
+    CN=60; nus=[NUC-math.radians(52)+math.radians(78)*q/(CN-1) for q in range(CN)]
+    rad=[0.5+7.0*math.exp(-((q/(CN-1)-0.70)/0.30)**2) for q in range(CN)]
+    COR=curve('cor',[apos(n) for n in nus],0.075,emat('cor',(1.0,0.28,0.12,1),2.6),radii=rad)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6,segments=32,ring_count=16,location=(0,0,0)); SUNO=bpy.context.object
+    SUNO.data.materials.append(emat('sun',(1.0,0.78,0.4,1),5.0))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.75,segments=32,ring_count=16); EAO=bpy.context.object
+    EAO.data.materials.append(emat('ed',(0.35,0.6,1.0,1),10.0))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.58,segments=24,ring_count=12); APO=bpy.context.object
+    APO.data.materials.append(emat('ad',(1.0,0.97,0.9,1),12.0))
     def move(f):
         k=(f-1)/float(NFR-1)
-        ang=math.radians(30-50*k); r=0.95-0.30*k
-        C.location=(r*math.sin(ang),-r*math.cos(ang),0.06)
-        tg.location=(0,0,0)
-        P.rotation_euler=(math.radians(15+120*k),math.radians(8),math.radians(30+240*k))
-        E.rotation_euler=(0,0,math.radians(5*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(5*k+2))
-elif SHOT=='S5':
+        if SHOT=='S4': kk=k*0.85
+        else: kk=0.85+0.15*k
+        nu=NUC-math.radians(52)*(1-kk)
+        APO.location=apos(nu)
+        th=THC-math.radians(70)*(1-kk)
+        EAO.location=(10*math.cos(th),10*math.sin(th),0.0)
+        az=math.radians(THC*57.2958+90-30+22*k) if False else math.radians(-90+14*k)
+        R=57.0-2.0*k
+        C.location=(R*math.sin(az)*0.35,-R*math.cos(az)*0.9,R*0.55)
+        tg.location=(0.3,-2.4,0.0)
+elif SHOT=='S5_OLD':
     # limb silhouette: rock recedes across the sunlit limb
     P=make_rock(); decorate(P); objs['P']=P
     E.location=(1500,20000,-4500); CL.location=E.location; A.location=E.location
