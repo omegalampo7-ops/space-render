@@ -262,8 +262,8 @@ def r5(k):
     bpy.context.scene.world=w
     water(0.0008); snow(260,center=(0,-1.0,0),spread=(2.2,1.2,2.4))
     glow=mat('glow',(0.9,0.95,1.0),0.2,emit=(0.75,0.88,1.0),es=9.0)
-    pts=[(-0.46,-0.04,-0.42),(-0.18,0.02,-0.06),(0.10,0.05,0.30),(0.34,0.08,0.66)]
-    sizes=[0.100,0.086,0.072,0.060]
+    pts=[(-0.19,-0.02,-0.12),(0.00,0.02,0.02),(0.15,0.05,0.16),(0.255,0.075,0.285)]
+    sizes=[0.085,0.074,0.062,0.052]
     subs=[1,3,3,3]
     esses=[4.5,4.0,3.2,2.4]
     for i,(x,y,z) in enumerate(pts):
@@ -274,7 +274,7 @@ def r5(k):
         bpy.ops.object.light_add(type='POINT',location=(x,y-0.05,z))
         L=bpy.context.object; L.data.energy=9-1.6*i; L.data.color=(0.7,0.85,1.0); L.data.shadow_soft_size=0.06
     area((-1.6,-1.6,1.8),3,1.4,(0.18,0.28,0.52),(0,0,0))
-    camera((0.0,-2.05,0.18-0.02*k),(0.0,0.10,0.35),lens=52,fstop=3.5)
+    camera((0.0,-2.05+0.047*k,0.18-0.02*k),(0.0,0.02,0.12),lens=46,fstop=3.5)
 
 {'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5}[SHOT](PHASE)
 
