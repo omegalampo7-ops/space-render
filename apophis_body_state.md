@@ -1,6 +1,8 @@
 # Apophis body rebuild - state after run of Dec 4, 05:16 EET
 
-Script: /downloads/apophis_rock_v5.py (standalone harness: builds body, material, three cameras, renders portrait frames).
+Scripts, both standalone harnesses (build body, material, three cameras, render portrait frames):
+- apophis_rock_v5.py - height-field version, abandoned, kept for the record
+- apophis_body_bool_v1.py - boolean construction, current
 
 ## Shape source (published, not imagined)
 - Brozovic et al. 2018, Icarus 300, 115-128, "Goldstone and Arecibo radar observations of (99942) Apophis in 2012-2013" (https://echo.jpl.nasa.gov/asteroids/brozovic.etal.apophis.2018.pdf):
@@ -13,6 +15,11 @@ Script: /downloads/apophis_rock_v5.py (standalone harness: builds body, material
 - 2020-2021 apparition convex model refinement: A&A 2022 (aa43442-22), Ia:Ib:Ic = 0.64:0.97:1, "elongated prolate ellipsoid", SAM rotation 264.178 h, precession 27.38547 h.
 
 Derived proportions used: 450 x 312 x 281 m (ratios 1.60 : 1.11 : 1.00), scaled so the volume-equivalent diameter is 0.34 scene units.
+
+## Approach: height field abandoned, boolean subtraction instead
+The body was first built as a displaced ico-sphere driven by a radial height field (apophis_rock_v5.py). That approach is abandoned. It produced curled ridge artifacts where displaced faces folded, and it could not survive the taper: the tapered end grew thin flaps that stuck out of the silhouette. The current version builds the body as a two-ellipsoid union and cuts craters by boolean subtraction (apophis_body_bool_v1.py), so the taper comes from the ellipsoid semi-axes instead of a clamped height field, and the craters get a true rim without folded faces.
+
+Still wrong in the boolean version and next to fix: the crater scale, and the flat shading.
 
 ## Five checks (Main, Dec 4 05:14)
 1. Silhouette not a circle - PASS. Best-fit circle to the outline: max deviation 22-33% of the fitted radius across three views (S1 angle 25%, side 33%, above 22%). A sphere measures under 1%.
