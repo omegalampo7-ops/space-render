@@ -61,10 +61,11 @@ jobs:
           sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
           for try in 1 2 3 4 5; do
             curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 600 \
-              -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+              -o blender.tar.xz https://github.com/omegalampo7-ops/space-render/releases/download/render-toolchain-blender-4.2.3/blender-4.2.3-linux-x64.tar.xz || true
             if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok (try $try)"; break; fi
             echo "archive bad on try $try, retrying"; rm -f blender.tar.xz; sleep 10
           done
+          echo "3a64efd1982465395abab4259b4091d5c8c56054c7267e9633e4f702a71ea3f4  blender.tar.xz" | sha256sum -c -
           xz -t blender.tar.xz
           tar xf blender.tar.xz
       - name: Fetch NASA Blue Marble texture
@@ -81,6 +82,7 @@ jobs:
       - name: Render chunk
         env:
           SEED: "2"
+          LONG_AXIS_KM: "0.45"
           SAMPLES: ${{ inputs.samples }}
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
