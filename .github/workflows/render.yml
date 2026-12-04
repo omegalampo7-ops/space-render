@@ -1,57 +1,96 @@
-# Apophis close-approach scene: Blender Cycles on free GitHub-hosted runners.
-# Save as .github/workflows/render.yml next to apophis_scene.py at the repo root.
-# No secrets, keys or personal data are used. Earth texture is NASA Blue Marble
-# Next Generation (public domain) fetched from Wikimedia Commons at run time.
+# Apophis long: Blender Cycles on free GitHub-hosted runners, six shots S1-S6.
+# Lives next to apophis_scene.py at the repo root. No secrets, keys or personal data.
+# Textures: Earth day = NASA Blue Marble Next Generation (public domain);
+# clouds = NASA / Solar System Scope (CC BY 4.0); night lights = NASA Black Marble
+# via Solar System Scope (CC BY 4.0). night2k.jpg is committed to the repo.
 name: render-apophis
 on:
   workflow_dispatch:
     inputs:
+      scene:
+        description: "Shot to render (S1-S6)"
+        type: choice
+        options: [S1, S2, S3, S4, S5, S6]
+        default: S1
       width:   { description: "Width",  default: "1080" }
       height:  { description: "Height", default: "1920" }
       samples: { description: "Cycles samples", default: "96" }
 jobs:
+  setup:
+    # Per-shot chunk counts, 15 frames per chunk at 24 fps.
+    # S1 24 = 360 frames (15.0 s), S2 23 = 345, S3 19 = 285, S4 23 = 345, S5 19 = 285, S6 16 = 240.
+    runs-on: ubuntu-latest
+    outputs:
+      chunks: ${{ steps.calc.outputs.chunks }}
+      total:  ${{ steps.calc.outputs.total }}
+    steps:
+      - id: calc
+        env:
+          SCENE: ${{ inputs.scene }}
+        run: |
+          case "$SCENE" in
+            S1) N=24 ;;
+            S2) N=23 ;;
+            S3) N=19 ;;
+            S4) N=23 ;;
+            S5) N=19 ;;
+            S6) N=16 ;;
+            *) echo "unknown scene: $SCENE"; exit 1 ;;
+          esac
+          echo "chunks=$(python3 -c "import json;print(json.dumps(list(range($N))))")" >> "$GITHUB_OUTPUT"
+          echo "total=$((N * 15))" >> "$GITHUB_OUTPUT"
   render:
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]   # 24 chunks x 15 frames = 360 frames = 15 s at 24 fps
+        chunk: ${{ fromJSON(needs.setup.outputs.chunks) }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender 4.2.3
         run: |
           sudo apt-get update -y
           sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
-          curl -sL -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          for try in 1 2 3 4 5; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 600 \
+              -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+            if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok (try $try)"; break; fi
+            echo "archive bad on try $try, retrying"; rm -f blender.tar.xz; sleep 10
+          done
+          xz -t blender.tar.xz
           tar xf blender.tar.xz
       - name: Fetch NASA Blue Marble texture
         run: |
-          curl -sL --max-time 90 -o earth.jpg 'https://upload.wikimedia.org/wikipedia/commons/5/56/Blue_Marble_Next_Generation_%2B_topography_%2B_bathymetry.jpg'
+          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o earth.jpg 'https://upload.wikimedia.org/wikipedia/commons/5/56/Blue_Marble_Next_Generation_%2B_topography_%2B_bathymetry.jpg'
           test -s earth.jpg
       - name: Fetch cloud texture (NASA, fallback Solar System Scope CC-BY-4.0)
         run: |
-          curl -sL --max-time 90 -o clouds.jpg 'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg' || true
-          file clouds.jpg | grep -q JPEG || curl -sL --max-time 90 -o clouds.jpg 'https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg'
+          curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg' || true
+          file clouds.jpg | grep -q JPEG || curl -fsSL --retry 4 --retry-all-errors --max-time 90 -o clouds.jpg 'https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg'
           test -s clouds.jpg
+      - name: Night lights texture
+        run: test -s night2k.jpg
       - name: Render chunk
         env:
           SAMPLES: ${{ inputs.samples }}
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
           CHUNK: ${{ matrix.chunk }}
+          SCENE: ${{ inputs.scene }}
         run: |
           START=$(( CHUNK * 15 + 1 ))
           END=$(( START + 14 ))
           mkdir -p out
-          ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- $START $END "$SAMPLES" out/f "$WIDTH" "$HEIGHT" earth.jpg clouds.jpg
+          ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- "$SCENE" $START $END "$SAMPLES" out/f "$WIDTH" "$HEIGHT" earth.jpg clouds.jpg night2k.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.chunk }}
           path: out/*.png
           retention-days: 7
   assemble:
-    needs: render
+    needs: [setup, render]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,14 +100,18 @@ jobs:
           pattern: frames-*
           merge-multiple: true
           path: frames
-      - name: Check all 360 frames exist
-        run: test "$(ls frames/f*.png | wc -l)" -eq 360
+      - name: Check every frame exists
+        run: test "$(ls frames/f*.png | wc -l)" -eq "${{ needs.setup.outputs.total }}"
       - name: Encode (full quality and small mobile copy, no audio)
+        env:
+          TOTAL: ${{ needs.setup.outputs.total }}
+          SCENE: ${{ inputs.scene }}
         run: |
           sudo apt-get install -y ffmpeg
+          MID=$(( TOTAL / 2 )); LAST=$(( TOTAL - 1 ))
           ffmpeg -y -framerate 24 -i frames/f%04d.png -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p apophis_full.mp4
           ffmpeg -y -i apophis_full.mp4 -vf scale=540:-2 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p apophis_small.mp4
-          ffmpeg -y -i apophis_full.mp4 -vf "select='eq(n,0)+eq(n,180)+eq(n,359)'" -vsync 0 still_%d.png
+          ffmpeg -y -i apophis_full.mp4 -vf "select='eq(n,0)+eq(n,$MID)+eq(n,$LAST)'" -vsync 0 still_%d.png
       - uses: actions/upload-artifact@v4
         with:
           name: apophis-video
@@ -80,8 +123,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="apophis-run-${{ github.run_id }}"
+          TAG="apophis-${{ inputs.scene }}-run-${{ github.run_id }}"
           gh release create "$TAG" apophis_full.mp4 apophis_small.mp4 still_*.png \
             --repo "${{ github.repository }}" \
-            --title "Apophis render $TAG" \
-            --notes "Rendered by workflow run ${{ github.run_id }}."
+            --title "Apophis ${{ inputs.scene }} render $TAG" \
+            --notes "Rendered by workflow run ${{ github.run_id }} (${{ inputs.scene }}, ${{ needs.setup.outputs.total }} frames at 24 fps, ${{ inputs.width }}x${{ inputs.height }}, ${{ inputs.samples }} Cycles samples).
+
+          Textures: Earth day map NASA Blue Marble Next Generation (public domain); clouds NASA / Solar System Scope (CC BY 4.0); night lights NASA Black Marble via Solar System Scope (CC BY 4.0)."
