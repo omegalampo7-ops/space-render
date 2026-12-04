@@ -33,12 +33,18 @@ References DAMIT lists for this model:
 - mesh volume 0.037967 km^3, so a volume-equivalent diameter of 0.4170 km, which matches DAMIT's calibrated D
 - Euler characteristic 2, so the surface is closed
 
-## Two conflicts with apophis_body_state.md
+## Two differences from apophis_body_state.md, and how they were settled
 
-These need settling before the body is rebuilt on this model.
+Both were settled on Dec 4. The decision is at the end of this section.
 
 1. Size. The state note scales the body to a volume-equivalent diameter of 0.34 km, from Brozovic et al. 2018. This model's calibrated diameter is 0.417 +/- 0.014 km, about 23 per cent larger.
 2. Shape. The state note builds a bifurcated body from two ellipsoids in contact, with axis ratios 1.60 : 1.11 : 1.00. This model is convex and measures 1.00 : 0.79 : 0.65, so it is rounder and not bifurcated. Both cannot be right.
+
+Decision, Dec 4:
+
+- Scale to a volume-equivalent diameter of 0.34 km, from the radar measurement, not to this model's calibrated 0.417 km. The mesh is used for shape only and is scaled uniformly to D = 0.34 km before rendering.
+- Keep the convex shape as published. Do not sculpt a neck, and do not rebuild the body as two lobes in contact.
+- Consequence, so nobody has to recompute it: at D = 0.34 km the extents become 0.446 x 0.352 x 0.291 km, which is 0.8154 times the measured 0.5468 x 0.4316 x 0.3573 km.
 
 ## How it was fetched, if anyone has to repeat it
 
