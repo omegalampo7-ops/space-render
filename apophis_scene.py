@@ -582,7 +582,7 @@ elif SHOT=='S10':
     P.scale=(5200.0/0.45,5200.0/0.45,5200.0/0.45)
     def move(f):
         k=(f-1)/float(NFR-1)
-        y=-44000.0+88000.0*k
+        y=-28000.0+68000.0*k
         P.location=(xa(y),y,0.0)
         P.rotation_euler=(math.radians(20+60*k),math.radians(10),math.radians(200+160*k+420*k*k))
         E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
