@@ -209,7 +209,15 @@ def r2(k):
         o.rotation_euler=Vector((x,y,z)).normalized().to_track_quat('Z','Y').to_euler()
     area((-2.2,-2.6,2.4),260,3.0,(0.45,0.70,1.0),(0,0,0))
     area((2.4,-1.2,-1.0),30,3.0,(0.15,0.25,0.45),(0,0,0))
-    camera((0.0,-6.40,0.35),(0,0,0),lens=52,fstop=4.0)
+    # OPENING, only for the 'R2o' variant: the camera starts close and low on the globe
+    # and pulls back to the master camera, which it reaches exactly at frame 48.
+    if OPEN_K48 is None:
+        wm=0.0
+    else:
+        uu=min(max(k,0.0)/OPEN_K48,1.0); wm=(1.0-uu)**1.6
+    cm=(0.0,-6.40,0.35); co=(0.0,-3.95,0.08)
+    cl=tuple(co[i]*wm+cm[i]*(1.0-wm) for i in range(3))
+    camera(cl,(0,0,0),lens=52,fstop=4.0)
 
 # ---------- R3: the oxygen, a bloom from above ----------
 def r3(k):
@@ -303,7 +311,7 @@ if SHOT.endswith('o'):
     BASE=SHOT[:2]
     PHASE=10.0*(FRAME-1)/(NM[BASE]-1)
     OPEN_K48=10.0*(48-1)/(NM[BASE]-1)
-{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5,'R4o':r4}[SHOT](PHASE)
+{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5,'R4o':r4,'R2o':r2}[SHOT](PHASE)
 
 sc=bpy.context.scene; sc.render.engine='CYCLES'
 sc.cycles.device='CPU'; sc.cycles.samples=SAMPLES; sc.cycles.use_denoising=True
