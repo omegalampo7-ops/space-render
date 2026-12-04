@@ -22,6 +22,18 @@ The body was first built as a displaced ico-sphere driven by a radial height fie
 
 Still wrong in the boolean version and next to fix: the crater scale, and the flat shading.
 
+## Full scene: apophis_v5_sizecheck.py
+
+The whole scene rather than a body harness. Shots S1-S6, the published DAMIT tumbler 6 mesh subdivided with Catmull-Clark at level 2, rescaled after subdivision, dark Sq material, earthshine fill at zero, view exposure -0.08, fixed compositor. It takes the render workflow's arguments: SHOT START END SAMPLES OUTPREFIX WIDTH HEIGHT, then earth.jpg, clouds.jpg and night2k.jpg.
+
+Verified: the rim fix and the clipping fix.
+Not verified: the body crease question.
+
+Two things to know before running it:
+
+- The mesh is imported relative to the script's own directory as apophis_damit_tumbler6.obj, so a clean checkout of this branch runs without editing a path. The original pointed at an absolute /downloads path that only existed on one machine.
+- The rescale divides 0.34 by the cube root of the product of the three extents. That is a box proxy for the volume-equivalent diameter, not the mesh volume. For this mesh the proxy is 0.4385 km against a true 0.4170 km, so the body comes out about 5 per cent larger than a true 0.34 km volume-equivalent. One line using the mesh volume removes the difference. It has been left as written here rather than changed silently.
+
 ## Five checks (Main, Dec 4 05:14)
 1. Silhouette not a circle - PASS. Best-fit circle to the outline: max deviation 22-33% of the fitted radius across three views (S1 angle 25%, side 33%, above 22%). A sphere measures under 1%.
 2. Crater geometry (lit rim, shadowed rim, visible floor) - PARTIAL. Floors now read after adding a dim neutral fill (white, 30 W area at 3 m size, camera-left); before that every floor was pure black. Still failing at the tapered end where displaced faces fold and read as flaps.
