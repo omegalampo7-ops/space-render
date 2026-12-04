@@ -1,0 +1,58 @@
+name: ocean-short1
+on:
+  workflow_dispatch:
+    inputs:
+      shot:
+        description: "Shot to render (S1-S4)"
+        type: choice
+        options: [S1, S2, S3, S4]
+        default: S1
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 4.2.3 and ffmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils ffmpeg
+          for try in 1 2 3 4 5; do
+            curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+            if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok"; break; fi
+            echo "archive bad on try $try"; rm -f blender.tar.xz; sleep 10
+          done
+          tar -xf blender.tar.xz
+      - name: Render 600 frames
+        env:
+          SHOT: ${{ inputs.shot }}
+        run: |
+          mkdir -p out
+          START=$(date +%s)
+          timeout 19800 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_motion.py -- "$SHOT" 600 "out/${SHOT}_" 1080 1920 24 || echo "render stopped early"
+          echo "elapsed $(( $(date +%s) - START )) seconds"
+          echo "frames written: $(ls out/*.png 2>/dev/null | wc -l)"
+      - name: Encode
+        env:
+          SHOT: ${{ inputs.shot }}
+        run: |
+          N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N"
+          ffmpeg -y -framerate 24 -i "out/${SHOT}_%04d.png" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p "ocean_${SHOT}.mp4"
+          ffmpeg -y -i "ocean_${SHOT}.mp4" -vf "select=eq(n\,0)" -vsync 0 "still_${SHOT}_first.png"
+          ls -l "ocean_${SHOT}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocean-${{ inputs.shot }}
+          path: |
+            ocean_${{ inputs.shot }}.mp4
+            still_${{ inputs.shot }}_first.png
+          retention-days: 7
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHOT: ${{ inputs.shot }}
+        run: |
+          TAG="ocean-short1-${SHOT}-run-${{ github.run_id }}"
+          gh release create "$TAG" "ocean_${SHOT}.mp4" "still_${SHOT}_first.png" --repo "${{ github.repository }}" --title "$TAG" --notes "Short 1 shot ${SHOT}: 600 frames at 24 fps, 1080x1920, 24 samples, denoised." || true
