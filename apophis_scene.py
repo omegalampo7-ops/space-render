@@ -9,7 +9,7 @@ W=int(a[5]); H=int(a[6]); EARTH_TEX=a[7]; CLOUD_TEX=a[8]; NIGHT_TEX=a[9] if len(
 SEED=int(os.environ.get('SEED','2')); FLOOR=float(os.environ.get('FLOOR','0.0'))
 BODY_OBJ=os.environ.get('BODY_OBJ', os.path.join(os.path.dirname(os.path.abspath(__file__)),'apophis_body.obj'))
 print('BODYCFG SEED',SEED,'FLOOR',FLOOR,'OBJ',BODY_OBJ)
-NFR={'S1':477,'S2':255,'S3':455,'S4':181,'S5':224,'S6':412,'S7':216,'S8':246,'S10':220,'S12':236,'S14':202,'S15':326}.get(SHOT,360)  # frames in this scene on the 4,312 grid; motion parameter k spans exactly 0..1 over them
+NFR={'S1':477,'S2':255,'S3':455,'S4':181,'S5':224,'S6':412,'S7':216,'S8':246,'S10':220,'S12':236,'S14':202,'S15':492}.get(SHOT,360)  # frames in this scene on the 4,312 grid; motion parameter k spans exactly 0..1 over them
 print('SCENEFRAMES',SHOT,NFR)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
@@ -522,6 +522,39 @@ elif SHOT=='S7':
         cx=9000.0+8500.0*ks
         C.location=(cx,-62000.0+3000.0*k,9000.0)
         tg.location=(cx,0,0)
+elif SHOT=='S8':
+    # GEO belt: ring of satellite glints at 42,164 km from Earth's centre (35,786 km altitude); the Apophis point passes
+    # at 38,371 km from the centre (32,000 km altitude), i.e. inside the ring. 1 unit = 1 km. Schematic crossing line.
+    E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
+    C.data.lens=34; C.data.dof.use_dof=False
+    S.data.energy=6.5
+    RG8=42164.0; RP8=6371.0+32000.0
+    def emat8(name,col,st):
+        m=bpy.data.materials.new(name); m.use_nodes=True; nn_=m.node_tree.nodes; nn_.clear()
+        em_=nn_.new('ShaderNodeEmission'); em_.inputs['Color'].default_value=col; em_.inputs['Strength'].default_value=st
+        o_=nn_.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(em_.outputs[0],o_.inputs[0]); return m
+    cd8=bpy.data.curves.new('geo','CURVE'); cd8.dimensions='3D'; cd8.bevel_depth=90.0; cd8.bevel_resolution=2
+    sp8=cd8.splines.new('POLY'); sp8.points.add(359)
+    for q in range(360):
+        a_=2*math.pi*q/360.0; sp8.points[q].co=(RG8*math.cos(a_),RG8*math.sin(a_),0.0,1.0)
+    sp8.use_cyclic_u=True
+    GEO=bpy.data.objects.new('geo',cd8); sc.collection.objects.link(GEO); cd8.materials.append(emat8('geo',(0.35,0.75,1.0,1),1.6))
+    gm8=emat8('sat',(0.7,0.95,1.0,1),14.0)
+    for q in range(96):
+        a_=2*math.pi*q/96.0
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=420.0,segments=8,ring_count=4,location=(RG8*math.cos(a_),RG8*math.sin(a_),0.0))
+        bpy.context.object.data.materials.append(gm8)
+    PT=make_point(1100.0,60.0)
+    TRK=[make_point(1100.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)]
+    def dpos(kk): return Vector((RP8,-52000.0+104000.0*kk,0.0))
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        PT.location=dpos(k)
+        for i,tp in enumerate(TRK): tp.location=dpos(max(0.0,k-(i+1)*0.010))
+        E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
+        el=math.radians(52.0-4.0*k); az=math.radians(8.0+6.0*k); R=150000.0-10000.0*k
+        C.location=(R*math.cos(el)*math.sin(az)*-1.0,-R*math.cos(el)*math.cos(az),R*math.sin(el))
+        tg.location=(6000.0,0,0)
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
