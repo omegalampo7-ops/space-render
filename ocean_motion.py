@@ -4,6 +4,7 @@ argv=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 SHOT=argv[0]; FRAMES=int(argv[1]); OUT=argv[2]
 W=int(argv[3]) if len(argv)>3 else 1080; H=int(argv[4]) if len(argv)>4 else 1920
 SAMPLES=int(argv[5]) if len(argv)>5 else 24
+START=int(argv[6]) if len(argv)>6 else 1; END=int(argv[7]) if len(argv)>7 else FRAMES   # optional chunk range; keyframes still span 1..FRAMES
 sys.argv=['blender','--','%s'%SHOT,'1','/tmp/_skip',str(W),str(H),'1']
 os.environ['SKIP_RENDER']='1'
 _here=os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +54,7 @@ for ob in list(bpy.data.objects):
             ob.keyframe_insert('location', frame=f)
 sc.render.resolution_x=W; sc.render.resolution_y=H
 sc.cycles.samples=SAMPLES
+sc.frame_start=START; sc.frame_end=END
 sc.render.filepath=OUT
 sc.render.image_settings.file_format='PNG'
 bpy.ops.render.render(animation=True)
