@@ -9,7 +9,7 @@ W=int(a[5]); H=int(a[6]); EARTH_TEX=a[7]; CLOUD_TEX=a[8]; NIGHT_TEX=a[9] if len(
 SEED=int(os.environ.get('SEED','2')); FLOOR=float(os.environ.get('FLOOR','0.0'))
 BODY_OBJ=os.environ.get('BODY_OBJ', os.path.join(os.path.dirname(os.path.abspath(__file__)),'apophis_body.obj'))
 print('BODYCFG SEED',SEED,'FLOOR',FLOOR,'OBJ',BODY_OBJ)
-NFR={'S1':477,'S2':255,'S3':455,'S4':181,'S5':224,'S6':412}.get(SHOT,360)  # frames in this scene on the 4,312 grid; motion parameter k spans exactly 0..1 over them
+NFR={'S1':477,'S2':255,'S3':455,'S4':181,'S5':224,'S6':412,'S7':216,'S8':246,'S10':220,'S12':236,'S14':202,'S15':326}.get(SHOT,360)  # frames in this scene on the 4,312 grid; motion parameter k spans exactly 0..1 over them
 print('SCENEFRAMES',SHOT,NFR)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
@@ -42,7 +42,7 @@ nt.links.new(bg.outputs[0],out.inputs[0])
 # ---- sun ----
 bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
-SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40)}[SHOT]
+SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30)}.get(SHOT,(0.85,0.15,-0.40))
 SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
 ATM_S={'S3':0.4}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
@@ -484,6 +484,44 @@ elif SHOT=='S5_OLD':
         tg.location=P.location
         P.rotation_euler=(math.radians(20+45*k),math.radians(10),math.radians(40+80*k))
         E.rotation_euler=(0,0,math.radians(4*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(4*k+2))
+elif SHOT=='S7':
+    # altitude ruler: a real-scale ruler from Earth's surface (6371 km mean radius) out to 32,000 km altitude
+    # (NASA: "less than 20,000 miles (32,000 km) from our planet's surface"). Units: 1 unit = 1 km. No text in render.
+    E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
+    C.data.lens=42; C.data.dof.use_dof=False
+    S.data.energy=6.5
+    def emat7(name,col,st):
+        m=bpy.data.materials.new(name); m.use_nodes=True; nn_=m.node_tree.nodes; nn_.clear()
+        em_=nn_.new('ShaderNodeEmission'); em_.inputs['Color'].default_value=col; em_.inputs['Strength'].default_value=st
+        o_=nn_.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(em_.outputs[0],o_.inputs[0]); return m
+    AMB=emat7('amb',(1.0,0.62,0.18,1),6.0)
+    bpy.ops.mesh.primitive_cube_add(size=1.0); RUL=bpy.context.object; RUL.data.materials.append(AMB)
+    TICKS=[]
+    for i7 in range(0,9):
+        bpy.ops.mesh.primitive_cube_add(size=1.0); T7=bpy.context.object; T7.data.materials.append(AMB)
+        big=(i7 in (0,8))
+        T7.scale=(130.0,(2600.0 if big else 1500.0),130.0)
+        T7.location=(6371.0+4000.0*i7,0,0); TICKS.append(T7)
+    PT=make_point(520.0,60.0)
+    TRK=[make_point(520.0*(0.82**i),30.0*(0.7**i)) for i in range(1,5)]
+    ENDX=6371.0+32000.0
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        g=0.30+0.70*min(1.0,k/0.55)
+        L=32000.0*g
+        RUL.scale=(max(L,1.0),150.0,150.0); RUL.location=(6371.0+L/2.0,0,0)
+        for i7,T7 in enumerate(TICKS):
+            T7.hide_render = (4000.0*i7>L+1.0)
+        def dpos(kk): return Vector((ENDX,-900.0,-9000.0+12000.0*kk))
+        kd=k
+        PT.location=dpos(kd)
+        for i,tp in enumerate(TRK): tp.location=dpos(max(0.0,kd-(i+1)*0.012))
+        E.rotation_euler=(0,0,math.radians(6*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(6*k+3))
+        ks=k*k*(3-2*k)
+        C.data.lens=56.0-14.0*ks
+        cx=9000.0+8500.0*ks
+        C.location=(cx,-62000.0+3000.0*k,9000.0)
+        tg.location=(cx,0,0)
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
