@@ -7,6 +7,7 @@ SHOT=a[0]; F0=int(a[1]); F1=int(a[2]); SAMP=int(a[3]); OUT=a[4]
 W=int(a[5]); H=int(a[6]); EARTH_TEX=a[7]; CLOUD_TEX=a[8]; NIGHT_TEX=a[9] if len(a)>9 else ''
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
+sc.view_settings.exposure=-0.08
 sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=SAMP
 sc.cycles.use_denoising=True; sc.cycles.threads_mode='AUTO'
 sc.render.resolution_x=W; sc.render.resolution_y=H
@@ -88,40 +89,51 @@ def make_earth(night):
     return E,CL,A
 # ---- rock ----
 def make_rock():
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7,radius=0.17)
-    P=bpy.context.object; bpy.ops.object.shade_smooth()
-    P.scale=(1.5,0.95,0.95)
-    t1=bpy.data.textures.new('t1','CLOUDS'); t1.noise_scale=1.15; t1.noise_depth=5
-    d1=P.modifiers.new('d1','DISPLACE'); d1.texture=t1; d1.strength=0.065
-    t2=bpy.data.textures.new('t2','CLOUDS'); t2.noise_scale=2.8; t2.noise_depth=4
-    d2=P.modifiers.new('d2','DISPLACE'); d2.texture=t2; d2.strength=0.022
-    t3=bpy.data.textures.new('t3','VORONOI'); t3.noise_scale=1.3; t3.noise_intensity=0.35
-    d3=P.modifiers.new('d3','DISPLACE'); d3.texture=t3; d3.strength=-0.05; d3.texture_coords='GLOBAL'
-    pm=bpy.data.materials.new('p'); pm.use_nodes=True; pn=pm.node_tree.nodes; pl=pm.node_tree.links
-    pp=pn['Principled BSDF']; pp.inputs['Roughness'].default_value=0.96
-    tco=pn.new('ShaderNodeTexCoord')
-    nn=pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value=10; nn.inputs['Detail'].default_value=14
-    rr=pn.new('ShaderNodeValToRGB'); rr.color_ramp.elements[0].color=(0.09,0.075,0.062,1); rr.color_ramp.elements[1].color=(0.42,0.36,0.29,1)
-    bp=pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=0.65; bp.inputs['Distance'].default_value=0.065
-    vf=pn.new('ShaderNodeTexVoronoi'); vf.feature='F1'; vf.inputs['Scale'].default_value=3.2
-    cr1=pn.new('ShaderNodeValToRGB'); cr1.color_ramp.elements[0].position=0.24; cr1.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr1.color_ramp.elements[1].position=0.55; cr1.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr1.color_ramp.interpolation='EASE'
-    bp2=pn.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value=0.45; bp2.inputs['Distance'].default_value=0.04
-    vf2=pn.new('ShaderNodeTexVoronoi'); vf2.feature='F1'; vf2.inputs['Scale'].default_value=9
-    cr2=pn.new('ShaderNodeValToRGB'); cr2.color_ramp.elements[0].position=0.33; cr2.color_ramp.elements[0].color=(0.1,0.1,0.1,1); cr2.color_ramp.elements[1].position=0.46; cr2.color_ramp.elements[1].color=(1,1,1,1); cr2.color_ramp.interpolation='EASE'
-    bp3=pn.new('ShaderNodeBump'); bp3.inputs['Strength'].default_value=0.5; bp3.inputs['Distance'].default_value=0.02
-    nn2=pn.new('ShaderNodeTexNoise'); nn2.inputs['Scale'].default_value=60; nn2.inputs['Detail'].default_value=8; nn2.inputs['Roughness'].default_value=0.8
-    bp4=pn.new('ShaderNodeBump'); bp4.inputs['Strength'].default_value=0.4; bp4.inputs['Distance'].default_value=0.01
-    vf3=pn.new('ShaderNodeTexVoronoi'); vf3.feature='F1'; vf3.inputs['Scale'].default_value=2.2
-    cr3=pn.new('ShaderNodeValToRGB'); cr3.color_ramp.elements[0].position=0.18; cr3.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr3.color_ramp.elements[1].position=0.60; cr3.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr3.color_ramp.interpolation='EASE'
-    bp5=pn.new('ShaderNodeBump'); bp5.inputs['Strength'].default_value=0.5; bp5.inputs['Distance'].default_value=0.05
-    pl.new(tco.outputs['Object'],nn.inputs['Vector']); pl.new(nn.outputs['Fac'],rr.inputs['Fac']); pl.new(rr.outputs[0],pp.inputs['Base Color'])
-    pl.new(nn.outputs['Fac'],bp.inputs['Height']); pl.new(bp.outputs[0],bp2.inputs['Normal'])
-    pl.new(tco.outputs['Object'],vf.inputs['Vector']); pl.new(vf.outputs['Distance'],cr1.inputs['Fac']); pl.new(cr1.outputs[0],bp2.inputs['Height'])
-    pl.new(tco.outputs['Object'],vf2.inputs['Vector']); pl.new(vf2.outputs['Distance'],cr2.inputs['Fac']); pl.new(cr2.outputs[0],bp3.inputs['Height']); pl.new(bp2.outputs[0],bp3.inputs['Normal'])
-    pl.new(tco.outputs['Object'],nn2.inputs['Vector']); pl.new(nn2.outputs['Fac'],bp4.inputs['Height']); pl.new(bp3.outputs[0],bp4.inputs['Normal'])
-    pl.new(tco.outputs['Object'],vf3.inputs['Vector']); pl.new(vf3.outputs['Distance'],cr3.inputs['Fac']); pl.new(cr3.outputs[0],bp5.inputs['Height']); pl.new(bp4.outputs[0],bp5.inputs['Normal']); pl.new(bp5.outputs[0],pp.inputs['Normal'])
+    # published shape: DAMIT tumbler 6 (shape.txt 130626), Catmull-Clark level 2
+    import numpy as _np
+    _here = os.path.dirname(os.path.abspath(__file__))
+    bpy.ops.wm.obj_import(filepath=os.path.join(_here, 'apophis_damit_tumbler6.obj'))
+    P = bpy.context.selected_objects[0]
+    m = P.modifiers.new('subsurf', 'SUBSURF')
+    m.subdivision_type = 'CATMULL_CLARK'; m.levels = 2; m.render_levels = 2
+    bpy.context.view_layer.objects.active = P
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.ops.object.shade_smooth()
+    co = _np.empty(len(P.data.vertices)*3)
+    P.data.vertices.foreach_get('co', co); co = co.reshape(-1,3)
+    c = (co.max(0)+co.min(0))/2.0
+    co = co - c
+    P.data.vertices.foreach_set('co', co.reshape(-1)); P.data.update()
+    ext = co.max(0)-co.min(0)
+    # exact volume-equivalent scale: signed tetrahedron sum over the triangles
+    vol = 0.0
+    for poly in P.data.polygons:
+        idx = list(poly.vertices)
+        a = co[idx[0]]
+        for k in range(1, len(idx)-1):
+            vol += float(_np.dot(a, _np.cross(co[idx[k]], co[idx[k+1]])))/6.0
+    vol = abs(vol)
+    deq = (6.0*vol/_np.pi)**(1.0/3.0)
+    s = 0.34/deq
+    print('BODY verts %d box proxy D_eq %.4f, mesh volume %.6f, mesh D_eq %.4f, scale %.5f'
+          % (len(P.data.vertices), _np.cbrt(ext[0]*ext[1]*ext[2]), vol, deq, s))
+    P.scale = (s,s,s)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    pm = bpy.data.materials.new('p'); pm.use_nodes=True
+    pn = pm.node_tree.nodes; pl = pm.node_tree.links
+    pp = pn['Principled BSDF']; pp.inputs['Roughness'].default_value = 0.95
+    if 'Specular IOR Level' in pp.inputs: pp.inputs['Specular IOR Level'].default_value = 0.04
+    tco = pn.new('ShaderNodeTexCoord')
+    nn = pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value = 1.5; nn.inputs['Detail'].default_value = 2
+    rr = pn.new('ShaderNodeValToRGB')
+    rr.color_ramp.elements[0].position = 0.35; rr.color_ramp.elements[0].color = (0.150,0.135,0.115,1)
+    rr.color_ramp.elements[1].position = 0.65; rr.color_ramp.elements[1].color = (0.230,0.205,0.175,1)
+    pl.new(tco.outputs['Object'], nn.inputs['Vector'])
+    pl.new(nn.outputs['Fac'], rr.inputs['Fac'])
+    pl.new(rr.outputs[0], pp.inputs['Base Color'])
     P.data.materials.append(pm)
     return P
+
 def make_point(radius,strength):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=radius,segments=16,ring_count=8)
     o=bpy.context.object
@@ -158,7 +170,7 @@ if SHOT=='S1':
     C.data.dof.use_dof=True; C.data.dof.focus_object=P
     C.data.shift_x=0.02; C.data.shift_y=-0.03
     bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=2.5e10; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    F.data.energy=0.0; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/359.0
@@ -210,7 +222,7 @@ elif SHOT=='S4':
     E.location=(1500,42000,-5000); CL.location=E.location; A.location=E.location
     C.data.lens=55; C.data.dof.use_dof=True; C.data.dof.focus_object=P; C.data.dof.aperture_fstop=14
     bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=9e9; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    F.data.energy=0.0; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/359.0

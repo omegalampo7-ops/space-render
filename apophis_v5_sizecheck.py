@@ -105,10 +105,20 @@ def make_rock():
     co = co - c
     P.data.vertices.foreach_set('co', co.reshape(-1)); P.data.update()
     ext = co.max(0)-co.min(0)
-    s = 0.34/_np.cbrt(ext[0]*ext[1]*ext[2])
+    # exact volume-equivalent scale: signed tetrahedron sum over the triangles
+    vol = 0.0
+    for poly in P.data.polygons:
+        idx = list(poly.vertices)
+        a = co[idx[0]]
+        for k in range(1, len(idx)-1):
+            vol += float(_np.dot(a, _np.cross(co[idx[k]], co[idx[k+1]])))/6.0
+    vol = abs(vol)
+    deq = (6.0*vol/_np.pi)**(1.0/3.0)
+    s = 0.34/deq
+    print('BODY verts %d box proxy D_eq %.4f, mesh volume %.6f, mesh D_eq %.4f, scale %.5f'
+          % (len(P.data.vertices), _np.cbrt(ext[0]*ext[1]*ext[2]), vol, deq, s))
     P.scale = (s,s,s)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    print('BODY verts', len(P.data.vertices), 'D_eq 0.34')
     pm = bpy.data.materials.new('p'); pm.use_nodes=True
     pn = pm.node_tree.nodes; pl = pm.node_tree.links
     pp = pn['Principled BSDF']; pp.inputs['Roughness'].default_value = 0.95

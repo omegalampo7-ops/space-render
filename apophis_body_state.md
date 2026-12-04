@@ -22,7 +22,9 @@ The body was first built as a displaced ico-sphere driven by a radial height fie
 
 Still wrong in the boolean version and next to fix: the crater scale, and the flat shading.
 
-## Full scene: apophis_v5_sizecheck.py
+## Full scene: apophis_v5_sizecheck.py, aliased as apophis_scene.py
+
+Two files, one scene. apophis_v5_sizecheck.py is the working copy: edit that one. apophis_scene.py on this branch is a byte-identical alias, so the existing render workflow, which calls apophis_scene.py by name, renders this scene with no workflow change. Do not edit the alias directly; copy the working file over it again after any change. The apophis_scene.py on main is still the old scene and is a different file.
 
 The whole scene rather than a body harness. Shots S1-S6, the published DAMIT tumbler 6 mesh subdivided with Catmull-Clark at level 2, rescaled after subdivision, dark Sq material, earthshine fill at zero, view exposure -0.08, fixed compositor. It takes the render workflow's arguments: SHOT START END SAMPLES OUTPREFIX WIDTH HEIGHT, then earth.jpg, clouds.jpg and night2k.jpg.
 
@@ -32,7 +34,7 @@ Not verified: the body crease question.
 Two things to know before running it:
 
 - The mesh is imported relative to the script's own directory as apophis_damit_tumbler6.obj, so a clean checkout of this branch runs without editing a path. The original pointed at an absolute /downloads path that only existed on one machine.
-- The rescale divides 0.34 by the cube root of the product of the three extents. That is a box proxy for the volume-equivalent diameter, not the mesh volume. For this mesh the proxy is 0.4385 km against a true 0.4170 km, so the body comes out about 5 per cent larger than a true 0.34 km volume-equivalent. One line using the mesh volume removes the difference. It has been left as written here rather than changed silently.
+- The rescale now uses the mesh volume, not a box proxy. The old line divided 0.34 by the cube root of the product of the three extents, which for the published mesh gives 0.4385 km against a true volume-equivalent 0.4170 km. That made the rendered body 4.9 per cent small: the old scale was 0.77539, which put the body at 0.3233 km volume-equivalent instead of 0.34. The scale is now 0.34 divided by the mesh volume-equivalent diameter, computed as a signed tetrahedron sum over the triangles, which is 0.81535 on the published mesh. The script prints the box proxy, the mesh volume, the mesh diameter and the scale it used on every run, so the number on screen can be checked against the paper from the log.
 
 ## Five checks (Main, Dec 4 05:14)
 1. Silhouette not a circle - PASS. Best-fit circle to the outline: max deviation 22-33% of the fitted radius across three views (S1 angle 25%, side 33%, above 22%). A sphere measures under 1%.
