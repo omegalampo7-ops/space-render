@@ -252,11 +252,19 @@ def r4(k):
         if random.random()>0.20:
             poly([(-0.46+off,-0.965,zz),(0.46+off,-0.965,zz),(0.46+off,-0.965,zz+zl),(-0.46+off,-0.965,zz+zl)],[(0,1,2,3)],strip,'strip')
         zz+=w
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.50+0.050*k,minor_radius=0.012,major_segments=44,minor_segments=5,location=(0,-0.962,0.2))
+    if OPEN_K48 is None:
+        wm=0.0
+    else:
+        uu=min(max(k,0.0)/OPEN_K48,1.0); wm=(1.0-uu)**1.6
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.50+0.050*k-0.20*wm,minor_radius=0.012,major_segments=44,minor_segments=5,location=(0,-0.962,0.2))
     o=bpy.context.object; o.data.materials.append(ring)
     for f0 in o.data.polygons: f0.use_smooth=False
     area((-1.8,-2.0,2.4),120,1.6,(0.35,0.55,0.85),(0,0,0))
-    camera((0.0,1.55,2.35),(0.0,-1.0,0.0),lens=40,fstop=4.0)
+    cm=(0.0,1.55,2.35); co=(0.0,0.75,1.15)
+    tm=(0.0,-1.0,0.0); to=(0.0,-0.962,0.20)
+    cl=tuple(co[i]*wm+cm[i]*(1.0-wm) for i in range(3))
+    tl=tuple(to[i]*wm+tm[i]*(1.0-wm) for i in range(3))
+    camera(cl,tl,lens=40,fstop=4.0)
 
 # ---------- R5: the close, four numbers in one dark ocean ----------
 def r5(k):
@@ -295,7 +303,7 @@ if SHOT.endswith('o'):
     BASE=SHOT[:2]
     PHASE=10.0*(FRAME-1)/(NM[BASE]-1)
     OPEN_K48=10.0*(48-1)/(NM[BASE]-1)
-{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5}[SHOT](PHASE)
+{'R1':r1,'R2':r2,'R3':r3,'R4':r4,'R5':r5,'R5o':r5,'R4o':r4}[SHOT](PHASE)
 
 sc=bpy.context.scene; sc.render.engine='CYCLES'
 sc.cycles.device='CPU'; sc.cycles.samples=SAMPLES; sc.cycles.use_denoising=True
