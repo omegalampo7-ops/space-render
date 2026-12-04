@@ -66,3 +66,17 @@ esac
 
 S15 is counted at 492 frames (3820-4312), with the whole tail rendered. If the tail is instead a frozen last frame, S15 drops to 326 frames and (superseded: the tail is rendered, decided 10:32). The table above is the rendered-tail reading.
 
+
+## Archive scenes stored (S9, S11, S13)
+
+Accepted ffmpeg scenes are stored as release assets, tag `apophis-archive-scenes-v1`
+(https://github.com/omegalampo7-ops/space-render/releases/tag/apophis-archive-scenes-v1).
+All three: 1920x1080, 24 fps, H.264, no audio.
+
+| scene | lines | frames | asset | md5 |
+|---|---|---:|---|---|
+| S9 | L9 | 241 | apo_s9-9731e984.mp4 | b7636564b21cd8a173c20afdd3d7dcff |
+| S11 | L11 | 214 | apo_s11-cfd9167f.mp4 | 4dcdbb937b3896fe4bc815b1abfca44e |
+| S13 | L13 | 241 | apo_s13-0f64b806.mp4 | 60095cb7da890d96a2506309ca765e38 |
+
+Frame counts verified with ffprobe (count_frames) and match the locked 4,312-frame grid.
