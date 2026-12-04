@@ -1,0 +1,120 @@
+name: ocean-short3
+on:
+  workflow_dispatch:
+    inputs:
+      shot:
+        description: "Shot to render (R1-R5)"
+        type: choice
+        options: [R1, R2, R3, R4, R5]
+        default: R1
+      kscale:
+        description: "Phase scale: k = kscale*(frame-1)/(frames-1)"
+        type: string
+        default: "10"
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Frame count for this shot
+        id: fc
+        env:
+          SHOT: ${{ inputs.shot }}
+        run: |
+          case "$SHOT" in
+            R1) N=259 ;;
+            R2) N=159 ;;
+            R3) N=159 ;;
+            R4) N=230 ;;
+            R5) N=242 ;;
+            *) echo "unknown shot: $SHOT"; exit 1 ;;
+          esac
+          echo "frames=$N" >> "$GITHUB_OUTPUT"
+          echo "$SHOT renders $N frames"
+      - name: Blender runtime libraries
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+      - name: Cache Blender 4.2.3
+        uses: actions/cache@v4
+        with:
+          path: blender-4.2.3-linux-x64
+          key: blender-4.2.3-linux-x64-v1
+      - name: Install Blender 4.2.3
+        run: |
+          if [ -x blender-4.2.3-linux-x64/blender ]; then
+            echo "blender restored from cache"
+          else
+            for try in 1 2 3 4 5; do
+              curl -fsSL --retry 5 --retry-all-errors --max-time 900 -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || true
+              if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok"; break; fi
+              echo "archive bad on try $try"; rm -f blender.tar.xz; sleep 10
+            done
+            tar -xf blender.tar.xz
+            rm -f blender.tar.xz
+          fi
+          ./blender-4.2.3-linux-x64/blender --version | head -3 || true
+      - name: ffmpeg, runner copy first
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg already on the runner"
+            ffmpeg -version | head -1
+            exit 0
+          fi
+          echo "runner has no ffmpeg, taking the static build"
+          curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+          mkdir -p ffmpeg-static
+          tar -xJf ffmpeg.tar.xz -C ffmpeg-static --strip-components=1
+          rm -f ffmpeg.tar.xz
+          echo "$PWD/ffmpeg-static/bin" >> "$GITHUB_PATH"
+          ./ffmpeg-static/bin/ffmpeg -version | head -1
+      - name: Render
+        env:
+          SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
+          KSCALE: ${{ inputs.kscale }}
+        run: |
+          mkdir -p out
+          START=$(date +%s)
+          DEADLINE=$(( START + 19800 ))
+          N="$FRAMES"
+          for f in $(seq 1 "$N"); do
+            PH=$(awk -v k="$KSCALE" -v f="$f" -v n="$N" 'BEGIN { if (n > 1) printf "%.6f", k*(f-1)/(n-1); else printf "%.6f", 0 }')
+            timeout 900 ./blender-4.2.3-linux-x64/blender -b --factory-startup -P ocean_s3.py -- "$SHOT" "$f" "out/${SHOT}_" 1080 1920 24 "$PH" > "log_${f}.txt" 2>&1 || echo "frame $f exited non-zero"
+            if [ $(( f % 10 )) -eq 0 ] || [ "$f" -eq "$N" ]; then
+              echo "frame $f/$N phase $PH elapsed $(( $(date +%s) - START ))s written $(ls out/*.png 2>/dev/null | wc -l)"
+            fi
+            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+              echo "render stopped early at frame $f"
+              break
+            fi
+          done
+          echo "elapsed $(( $(date +%s) - START )) seconds"
+          echo "frames written: $(ls out/*.png 2>/dev/null | wc -l)"
+      - name: Encode
+        env:
+          SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
+        run: |
+          N=$(ls out/*.png 2>/dev/null | wc -l); echo "frames=$N expected=$FRAMES"
+          ffmpeg -y -framerate 24 -start_number 1 -i "out/${SHOT}__${SHOT}_%04d.png" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p "ocean_${SHOT}.mp4"
+          ffmpeg -y -i "ocean_${SHOT}.mp4" -vf "select=eq(n\,0)" -vsync 0 "still_${SHOT}_first.png"
+          ls -l "ocean_${SHOT}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocean-${{ inputs.shot }}
+          path: |
+            ocean_${{ inputs.shot }}.mp4
+            still_${{ inputs.shot }}_first.png
+          retention-days: 7
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHOT: ${{ inputs.shot }}
+          FRAMES: ${{ steps.fc.outputs.frames }}
+        run: |
+          TAG="ocean-short3-${SHOT}-run-${{ github.run_id }}"
+          gh release create "$TAG" "ocean_${SHOT}.mp4" "still_${SHOT}_first.png" --repo "${{ github.repository }}" --title "$TAG" --notes "Short 3 shot ${SHOT}: ${FRAMES} frames at 24 fps, 1080x1920, 24 samples, denoised." || true
