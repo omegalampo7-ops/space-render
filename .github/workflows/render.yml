@@ -1,4 +1,4 @@
-# Apophis long: Blender Cycles on free GitHub-hosted runners, six shots S1-S6.
+# Apophis long: Blender Cycles on free GitHub-hosted runners, twelve CG scenes across S1-S15; S9/S11/S13 use archive footage.
 # Lives next to apophis_scene.py at the repo root. No secrets, keys or personal data.
 # Textures: Earth day = NASA Blue Marble Next Generation (public domain);
 # clouds = NASA / Solar System Scope (CC BY 4.0); night lights = NASA Black Marble
@@ -8,17 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       scene:
-        description: "Shot to render (S1-S6)"
+        description: "CG scene to render (S1-S15, excluding archive scenes)"
         type: choice
-        options: [S1, S2, S3, S4, S5, S6]
+        options: [S1, S2, S3, S4, S5, S6, S7, S8, S10, S12, S14, S15]
         default: S1
-      width:   { description: "Width",  default: "1080" }
-      height:  { description: "Height", default: "1920" }
-      samples: { description: "Cycles samples", default: "96" }
+      width:   { description: "Width",  default: "1920" }
+      height:  { description: "Height", default: "1080" }
+      samples: { description: "Cycles samples", default: "24" }
 jobs:
   setup:
-    # Per-shot chunk counts, 15 frames per chunk at 24 fps.
-    # S1 24 = 360 frames (15.0 s), S2 23 = 345, S3 19 = 285, S4 23 = 345, S5 19 = 285, S6 16 = 240.
+    # Exact scene frame counts at 24 fps, normally 15 frames per chunk.
+    # S4 chunk 11 covers 166-181 (16 frames), avoiding a one-frame chunk 12.
     runs-on: ubuntu-latest
     outputs:
       chunks: ${{ steps.calc.outputs.chunks }}
@@ -29,16 +29,22 @@ jobs:
           SCENE: ${{ inputs.scene }}
         run: |
           case "$SCENE" in
-            S1) N=24 ;;
-            S2) N=23 ;;
-            S3) N=19 ;;
-            S4) N=23 ;;
-            S5) N=19 ;;
-            S6) N=16 ;;
+            S1) N=32; F=477 ;;
+            S2) N=17; F=255 ;;
+            S3) N=31; F=455 ;;
+            S4) N=12; F=181 ;;
+            S5) N=15; F=224 ;;
+            S6) N=28; F=412 ;;
+            S7) N=15; F=216 ;;
+            S8) N=17; F=246 ;;
+            S10) N=15; F=220 ;;
+            S12) N=16; F=236 ;;
+            S14) N=14; F=202 ;;
+            S15) N=33; F=492 ;;
             *) echo "unknown scene: $SCENE"; exit 1 ;;
           esac
           echo "chunks=$(python3 -c "import json;print(json.dumps(list(range($N))))")" >> "$GITHUB_OUTPUT"
-          echo "total=$((N * 15))" >> "$GITHUB_OUTPUT"
+          echo "total=$F" >> "$GITHUB_OUTPUT"
   render:
     needs: setup
     runs-on: ubuntu-latest
@@ -74,14 +80,18 @@ jobs:
         run: test -s night2k.jpg
       - name: Render chunk
         env:
+          SEED: "2"
           SAMPLES: ${{ inputs.samples }}
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
           CHUNK: ${{ matrix.chunk }}
+          TOTAL: ${{ needs.setup.outputs.total }}
           SCENE: ${{ inputs.scene }}
         run: |
           START=$(( CHUNK * 15 + 1 ))
           END=$(( START + 14 ))
+          if [ "$SCENE" = S4 ] && [ "$CHUNK" -eq 11 ]; then END=$TOTAL; fi
+          if [ "$END" -gt "$TOTAL" ]; then END=$TOTAL; fi
           mkdir -p out
           ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- "$SCENE" $START $END "$SAMPLES" out/f "$WIDTH" "$HEIGHT" earth.jpg clouds.jpg night2k.jpg
       - uses: actions/upload-artifact@v4
@@ -102,16 +112,26 @@ jobs:
           path: frames
       - name: Check every frame exists
         run: test "$(ls frames/f*.png | wc -l)" -eq "${{ needs.setup.outputs.total }}"
+      # A moving latest/master-latest fallback removed vsync overnight on 2026-12-04.
+      # Keep this dated URL and checksum: encoder upgrades must be tested, never implicit.
+      - name: Pinned FFmpeg N-129473-g979c397ce7
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o ffmpeg.tar.xz https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-N-129473-g979c397ce7-linux64-gpl.tar.xz
+          echo '0a249af2e77dd73d531a67c4ad69eac97c602cbcc5708715ca05fdccada07d08  ffmpeg.tar.xz' | sha256sum -c -
+          mkdir -p ffmpeg-static
+          tar -xJf ffmpeg.tar.xz -C ffmpeg-static --strip-components=1
+          rm -f ffmpeg.tar.xz
+          echo "$PWD/ffmpeg-static/bin" >> "$GITHUB_PATH"
+          ./ffmpeg-static/bin/ffmpeg -version | head -1
       - name: Encode (full quality and small mobile copy, no audio)
         env:
           TOTAL: ${{ needs.setup.outputs.total }}
           SCENE: ${{ inputs.scene }}
         run: |
-          sudo apt-get install -y ffmpeg
           MID=$(( TOTAL / 2 )); LAST=$(( TOTAL - 1 ))
           ffmpeg -y -framerate 24 -i frames/f%04d.png -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p apophis_full.mp4
           ffmpeg -y -i apophis_full.mp4 -vf scale=540:-2 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p apophis_small.mp4
-          ffmpeg -y -i apophis_full.mp4 -vf "select='eq(n,0)+eq(n,$MID)+eq(n,$LAST)'" -vsync 0 still_%d.png
+          ffmpeg -y -i apophis_full.mp4 -vf "select='eq(n,0)+eq(n,$MID)+eq(n,$LAST)'" -fps_mode passthrough still_%d.png
       - uses: actions/upload-artifact@v4
         with:
           name: apophis-video
