@@ -1,0 +1,74 @@
+name: apophis-still
+# Look-test stills for one Apophis scene on the selected ref (branch). Renders the listed frames, plus the first listed
+# frame a second time, and fails if the two renders of the same frame differ by a single byte. Publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: "Scene (S1-S15)"
+        type: string
+        default: S8
+      frames:
+        description: "Space separated frame numbers"
+        type: string
+        default: "1 123 246"
+      samples:
+        description: "Cycles samples"
+        type: string
+        default: "24"
+      rock_km:
+        description: "S8 rock long axis in km (S8 only)"
+        type: string
+        default: "2600"
+jobs:
+  still:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender 4.2.3
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libxrender1 xz-utils
+          for try in 1 2 3 4 5; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 600 \
+              -o blender.tar.xz https://github.com/omegalampo7-ops/space-render/releases/download/render-toolchain-blender-4.2.3/blender-4.2.3-linux-x64.tar.xz || true
+            if [ -s blender.tar.xz ] && xz -t blender.tar.xz 2>/dev/null; then echo "archive ok (try $try)"; break; fi
+            echo "archive bad on try $try, retrying"; rm -f blender.tar.xz; sleep 10
+          done
+          echo "3a64efd1982465395abab4259b4091d5c8c56054c7267e9633e4f702a71ea3f4  blender.tar.xz" | sha256sum -c -
+          xz -t blender.tar.xz
+          tar xf blender.tar.xz
+      - name: Fetch fixed Earth textures (release asset, sha256 checked)
+        run: |
+          B=https://github.com/omegalampo7-ops/space-render/releases/download/render-textures-earth-v1
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 120 -o earth.jpg "$B/earth.jpg"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 300 -o clouds.jpg "$B/clouds.jpg"
+          echo "062582f953750c05c12514b9ff498b8db5b2c68e1e0563b0bea2f3385be9f5db  earth.jpg" | sha256sum -c -
+          echo "c792eca228989d36ebb45d3ea6ff1198be5e21a25d70d2fbcb2124ffd14ba7f5  clouds.jpg" | sha256sum -c -
+      - name: Night lights texture
+        run: test -s night2k.jpg
+      - name: Render stills and repeat the first frame
+        env:
+          SEED: "2"
+          LONG_AXIS_KM: "0.45"
+          S8_ROCK_KM: ${{ inputs.rock_km }}
+          SCENE: ${{ inputs.scene }}
+          FRAMES: ${{ inputs.frames }}
+          SAMPLES: ${{ inputs.samples }}
+        run: |
+          mkdir -p out
+          md5sum apophis_scene.py
+          for f in $FRAMES; do
+            ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- "$SCENE" $f $f "$SAMPLES" out/f 1920 1080 earth.jpg clouds.jpg night2k.jpg
+          done
+          F1=$(echo $FRAMES | cut -d' ' -f1)
+          ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- "$SCENE" $F1 $F1 "$SAMPLES" out/repeat 1920 1080 earth.jpg clouds.jpg night2k.jpg
+          A=$(printf 'out/f%04d.png' $F1); B=$(printf 'out/repeat%04d.png' $F1)
+          md5sum "$A" "$B"
+          cmp "$A" "$B" && echo "SAME-FRAME-TWICE: zero difference" || { echo "SAME-FRAME-TWICE: DIFFERENT"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stills
+          path: out/f*.png
+          retention-days: 3
