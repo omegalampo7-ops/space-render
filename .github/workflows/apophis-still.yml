@@ -20,6 +20,10 @@ on:
         description: "S8 rock long axis in km (S8 only)"
         type: string
         default: "2600"
+      env_extra:
+        description: "Extra KEY=VALUE env settings, space separated (look knobs)"
+        type: string
+        default: ""
 jobs:
   still:
     runs-on: ubuntu-latest
@@ -56,9 +60,11 @@ jobs:
           SCENE: ${{ inputs.scene }}
           FRAMES: ${{ inputs.frames }}
           SAMPLES: ${{ inputs.samples }}
+          ENVX: ${{ inputs.env_extra }}
         run: |
           mkdir -p out
           md5sum apophis_scene.py
+          if [ -n "$ENVX" ]; then export $ENVX; echo "extra env: $ENVX"; fi
           for f in $FRAMES; do
             ./blender-4.2.3-linux-x64/blender -b -P apophis_scene.py -- "$SCENE" $f $f "$SAMPLES" out/f 1920 1080 earth.jpg clouds.jpg night2k.jpg
           done
