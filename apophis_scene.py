@@ -1,12 +1,17 @@
 import bpy, math, sys, os
-from mathutils import Vector
+from mathutils import Vector, noise
 # Usage: blender -b -P apophis_shots.py -- SHOT START END SAMPLES OUTPREFIX WIDTH HEIGHT EARTH_JPG CLOUDS_JPG NIGHT_JPG
 # SHOT in S1..S6. Scene 1 of the Apophis long, all shots move.
 a=sys.argv[sys.argv.index('--')+1:]
 SHOT=a[0]; F0=int(a[1]); F1=int(a[2]); SAMP=int(a[3]); OUT=a[4]
 W=int(a[5]); H=int(a[6]); EARTH_TEX=a[7]; CLOUD_TEX=a[8]; NIGHT_TEX=a[9] if len(a)>9 else ''
+# ---- single source of truth for the body: set once, used everywhere ----
+SEED=int(os.environ.get('SEED','2')); FLOOR=float(os.environ.get('FLOOR','0.0'))
+BODY_OBJ=os.environ.get('BODY_OBJ', os.path.join(os.path.dirname(os.path.abspath(__file__)),'apophis_body.obj'))
+print('BODYCFG SEED',SEED,'FLOOR',FLOOR,'OBJ',BODY_OBJ)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
+sc.view_settings.exposure=-0.08
 sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=SAMP
 sc.cycles.use_denoising=True; sc.cycles.threads_mode='AUTO'
 sc.render.resolution_x=W; sc.render.resolution_y=H
@@ -83,45 +88,178 @@ def make_earth(night):
     pw=an.new('ShaderNodeMath'); pw.operation='POWER'; pw.inputs[1].default_value=3.2
     em=an.new('ShaderNodeEmission'); em.inputs['Color'].default_value=(0.35,0.6,1,1); em.inputs['Strength'].default_value=ATM_S
     tr=an.new('ShaderNodeBsdfTransparent'); mx=an.new('ShaderNodeMixShader'); o=an.new('ShaderNodeOutputMaterial')
-    al.new(lw.outputs[0],pw.inputs[0]); al.new(pw.outputs[0],mx.inputs['Fac']); al.new(tr.outputs[0],mx.inputs[1]); al.new(em.outputs[0],mx.inputs[2]); al.new(mx.outputs[0],o.inputs[0])
+    ag=an.new('ShaderNodeNewGeometry')
+    ad=an.new('ShaderNodeVectorMath'); ad.operation='DOT_PRODUCT'; ad.inputs[1].default_value=(-sundir[0],-sundir[1],-sundir[2])
+    amr=an.new('ShaderNodeMapRange'); amr.inputs['From Min'].default_value=-0.05; amr.inputs['From Max'].default_value=0.45
+    amr.inputs['To Min'].default_value=0.0; amr.inputs['To Max'].default_value=1.0
+    al.new(ag.outputs['Normal'],ad.inputs[0]); al.new(ad.outputs['Value'],amr.inputs['Value'])
+    amul=an.new('ShaderNodeMath'); amul.operation='MULTIPLY'
+    al.new(pw.outputs[0],amul.inputs[0]); al.new(amr.outputs['Result'],amul.inputs[1])
+    al.new(amul.outputs[0],mx.inputs['Fac']); al.new(tr.outputs[0],mx.inputs[1]); al.new(em.outputs[0],mx.inputs[2]); al.new(mx.outputs[0],o.inputs[0])
     A.data.materials.append(am)
     return E,CL,A
 # ---- rock ----
 def make_rock():
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7,radius=0.17)
-    P=bpy.context.object; bpy.ops.object.shade_smooth()
-    P.scale=(1.5,0.95,0.95)
-    t1=bpy.data.textures.new('t1','CLOUDS'); t1.noise_scale=1.15; t1.noise_depth=5
-    d1=P.modifiers.new('d1','DISPLACE'); d1.texture=t1; d1.strength=0.065
-    t2=bpy.data.textures.new('t2','CLOUDS'); t2.noise_scale=2.8; t2.noise_depth=4
-    d2=P.modifiers.new('d2','DISPLACE'); d2.texture=t2; d2.strength=0.022
-    t3=bpy.data.textures.new('t3','VORONOI'); t3.noise_scale=1.3; t3.noise_intensity=0.35
-    d3=P.modifiers.new('d3','DISPLACE'); d3.texture=t3; d3.strength=-0.05; d3.texture_coords='GLOBAL'
-    pm=bpy.data.materials.new('p'); pm.use_nodes=True; pn=pm.node_tree.nodes; pl=pm.node_tree.links
-    pp=pn['Principled BSDF']; pp.inputs['Roughness'].default_value=0.96
-    tco=pn.new('ShaderNodeTexCoord')
-    nn=pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value=10; nn.inputs['Detail'].default_value=14
-    rr=pn.new('ShaderNodeValToRGB'); rr.color_ramp.elements[0].color=(0.09,0.075,0.062,1); rr.color_ramp.elements[1].color=(0.42,0.36,0.29,1)
-    bp=pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=0.65; bp.inputs['Distance'].default_value=0.065
-    vf=pn.new('ShaderNodeTexVoronoi'); vf.feature='F1'; vf.inputs['Scale'].default_value=3.2
-    cr1=pn.new('ShaderNodeValToRGB'); cr1.color_ramp.elements[0].position=0.24; cr1.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr1.color_ramp.elements[1].position=0.55; cr1.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr1.color_ramp.interpolation='EASE'
-    bp2=pn.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value=0.45; bp2.inputs['Distance'].default_value=0.04
-    vf2=pn.new('ShaderNodeTexVoronoi'); vf2.feature='F1'; vf2.inputs['Scale'].default_value=9
-    cr2=pn.new('ShaderNodeValToRGB'); cr2.color_ramp.elements[0].position=0.33; cr2.color_ramp.elements[0].color=(0.1,0.1,0.1,1); cr2.color_ramp.elements[1].position=0.46; cr2.color_ramp.elements[1].color=(1,1,1,1); cr2.color_ramp.interpolation='EASE'
-    bp3=pn.new('ShaderNodeBump'); bp3.inputs['Strength'].default_value=0.5; bp3.inputs['Distance'].default_value=0.02
-    nn2=pn.new('ShaderNodeTexNoise'); nn2.inputs['Scale'].default_value=60; nn2.inputs['Detail'].default_value=8; nn2.inputs['Roughness'].default_value=0.8
-    bp4=pn.new('ShaderNodeBump'); bp4.inputs['Strength'].default_value=0.4; bp4.inputs['Distance'].default_value=0.01
-    vf3=pn.new('ShaderNodeTexVoronoi'); vf3.feature='F1'; vf3.inputs['Scale'].default_value=2.2
-    cr3=pn.new('ShaderNodeValToRGB'); cr3.color_ramp.elements[0].position=0.18; cr3.color_ramp.elements[0].color=(0.05,0.05,0.05,1); cr3.color_ramp.elements[1].position=0.60; cr3.color_ramp.elements[1].color=(0.85,0.85,0.85,1); cr3.color_ramp.interpolation='EASE'
-    bp5=pn.new('ShaderNodeBump'); bp5.inputs['Strength'].default_value=0.5; bp5.inputs['Distance'].default_value=0.05
-    pl.new(tco.outputs['Object'],nn.inputs['Vector']); pl.new(nn.outputs['Fac'],rr.inputs['Fac']); pl.new(rr.outputs[0],pp.inputs['Base Color'])
-    pl.new(nn.outputs['Fac'],bp.inputs['Height']); pl.new(bp.outputs[0],bp2.inputs['Normal'])
-    pl.new(tco.outputs['Object'],vf.inputs['Vector']); pl.new(vf.outputs['Distance'],cr1.inputs['Fac']); pl.new(cr1.outputs[0],bp2.inputs['Height'])
-    pl.new(tco.outputs['Object'],vf2.inputs['Vector']); pl.new(vf2.outputs['Distance'],cr2.inputs['Fac']); pl.new(cr2.outputs[0],bp3.inputs['Height']); pl.new(bp2.outputs[0],bp3.inputs['Normal'])
-    pl.new(tco.outputs['Object'],nn2.inputs['Vector']); pl.new(nn2.outputs['Fac'],bp4.inputs['Height']); pl.new(bp3.outputs[0],bp4.inputs['Normal'])
-    pl.new(tco.outputs['Object'],vf3.inputs['Vector']); pl.new(vf3.outputs['Distance'],cr3.inputs['Fac']); pl.new(cr3.outputs[0],bp5.inputs['Height']); pl.new(bp4.outputs[0],bp5.inputs['Normal']); pl.new(bp5.outputs[0],pp.inputs['Normal'])
-    P.data.materials.append(pm)
-    return P
+    import numpy as np, random
+    OBJ=BODY_OBJ; VOX=0.007; SMO=40
+    bpy.ops.wm.obj_import(filepath=OBJ)
+    ob = bpy.context.selected_objects[0]
+    for extra in list(bpy.context.selected_objects)[1:]:
+        bpy.data.objects.remove(extra, do_unlink=True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=1e-6)
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    # centre + scale so D_eq = 0.34
+    co = np.empty(len(ob.data.vertices)*3); ob.data.vertices.foreach_get('co', co); co = co.reshape(-1,3)
+    co = co - (co.max(0)+co.min(0))/2.0
+    ext = co.max(0)-co.min(0); s = 0.34/np.cbrt(ext[0]*ext[1]*ext[2])
+    co *= s
+    ob.data.vertices.foreach_set('co', co.reshape(-1)); ob.data.update()
+    print('imported verts', len(ob.data.vertices), 'ext', (co.max(0)-co.min(0)).round(3))
+    m = ob.modifiers.new('rm','REMESH'); m.mode='VOXEL'; m.voxel_size=VOX; m.adaptivity=0.0
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    print('remeshed faces', len(ob.data.polygons))
+    sm = ob.modifiers.new('lp','SMOOTH'); sm.factor=0.5; sm.iterations=SMO
+    bpy.ops.object.modifier_apply(modifier=sm.name)
+    print('smoothed faces', len(ob.data.polygons))
+    # craters along vertex normals
+    nv = len(ob.data.vertices)
+    co = np.empty(nv*3); ob.data.vertices.foreach_get('co', co); co = co.reshape(-1,3)
+    nr = np.empty(nv*3); ob.data.vertex_normals.foreach_get('vector', nr); nr = nr.reshape(-1,3)
+    u = co/np.linalg.norm(co, axis=1, keepdims=True)
+    random.seed(SEED); np.random.seed(SEED)
+    cr=[]; tries=0
+    while len(cr)<20 and tries<4000:
+        tries+=1
+        v = np.random.normal(size=3); v/=np.linalg.norm(v)
+        a = random.choice([0.20,0.17,0.15,0.13,0.11])*random.uniform(0.9,1.1)
+        if any(np.dot(v,c[0]) > math.cos((a+c[1])*0.8) for c in cr): continue
+        cr.append((v,a,a*random.uniform(0.020,0.032)))
+    ang_all = np.arccos(np.clip(u @ np.array([c[0] for c in cr]).T, -1, 1))
+    disp = np.zeros(nv)
+    def ss(e0,e1,x):
+        t=np.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
+    for j,(c,a,d) in enumerate(cr):
+        ang = ang_all[:,j]
+        disp -= d*(1.0-ss(0.70,1.0,ang/a))
+        disp += 0.025*d*np.exp(-(((ang-a)/(0.20*a+1e-6))**2))
+    cm = np.zeros(nv)
+    for j,(c,a_,d) in enumerate(cr):
+        cm = np.maximum(cm, 1.0-ss(0.35,0.95,ang_all[:,j]/a_))
+    disp = np.clip(disp, -0.008, 0.006)
+    # fine relief so the surface is rock, not clay: breaks the terminator and the rims
+    for amp, sc in ((0.0008, 26.0), (0.0003, 62.0)):
+        for i in range(nv):
+            p = u[i]*sc
+            disp[i] += amp*noise.noise(Vector((p[0]+1.7, p[1]-2.3, p[2]+4.1)))
+    co = co + nr*disp[:,None]
+    ob.data.vertices.foreach_set('co', co.reshape(-1)); ob.data.update()
+    sm2 = ob.modifiers.new('lp2','SMOOTH'); sm2.factor=0.5; sm2.iterations=4
+    bpy.ops.object.modifier_apply(modifier=sm2.name)
+    bpy.ops.object.shade_smooth()
+    # material
+    pm = bpy.data.materials.new('rock'); pm.use_nodes=True
+    pn = pm.node_tree.nodes; pl = pm.node_tree.links; pp = pn['Principled BSDF']
+    pp.inputs['Roughness'].default_value=0.95
+    if 'Specular IOR Level' in pp.inputs: pp.inputs['Specular IOR Level'].default_value=0.04
+    tco = pn.new('ShaderNodeTexCoord')
+    nn = pn.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value=1.5; nn.inputs['Detail'].default_value=2
+    rr = pn.new('ShaderNodeValToRGB')
+    rr.color_ramp.elements[0].position=0.35; rr.color_ramp.elements[0].color=(0.150,0.135,0.115,1)
+    rr.color_ramp.elements[1].position=0.65; rr.color_ramp.elements[1].color=(0.230,0.205,0.175,1)
+    pl.new(tco.outputs['Object'], nn.inputs['Vector']); pl.new(nn.outputs['Fac'], rr.inputs['Fac'])
+    pl.new(rr.outputs[0], pp.inputs['Base Color'])
+    n1 = pn.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value=70.0; n1.inputs['Detail'].default_value=10.0; n1.inputs['Roughness'].default_value=0.65
+    vr = pn.new('ShaderNodeTexVoronoi'); vr.inputs['Scale'].default_value=260.0
+    mx = pn.new('ShaderNodeMath'); mx.operation='ADD'; mx.use_clamp=False
+    mv = pn.new('ShaderNodeMath'); mv.operation='MULTIPLY'; mv.inputs[1].default_value=0.35
+    pl.new(tco.outputs['Object'], n1.inputs['Vector']); pl.new(tco.outputs['Object'], vr.inputs['Vector'])
+    pl.new(vr.outputs['Distance'], mv.inputs[0]); pl.new(n1.outputs['Fac'], mx.inputs[0]); pl.new(mv.outputs[0], mx.inputs[1])
+    bp = pn.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=0.4; bp.inputs['Distance'].default_value=0.004
+    pl.new(mx.outputs[0], bp.inputs['Height']); pl.new(bp.outputs['Normal'], pp.inputs['Normal'])
+    at = ob.data.attributes.new('cmask','FLOAT','POINT'); at.data.foreach_set('value', cm.astype(np.float32))
+    an = pn.new('ShaderNodeAttribute'); an.attribute_name='cmask'
+    em = pn.new('ShaderNodeEmission'); em.inputs['Color'].default_value=(0.62,0.56,0.48,1)
+    es = pn.new('ShaderNodeMath'); es.operation='MULTIPLY'; es.inputs[1].default_value=FLOOR
+    pl.new(an.outputs['Fac'], es.inputs[0]); pl.new(es.outputs[0], em.inputs['Strength'])
+    ad = pn.new('ShaderNodeAddShader'); mo = pn['Material Output']
+    pl.new(pp.outputs['BSDF'], ad.inputs[0]); pl.new(em.outputs['Emission'], ad.inputs[1]); pl.new(ad.outputs[0], mo.inputs['Surface'])
+    ob.data.materials.append(pm)
+    return ob
+
+def decorate_old(P):
+    import numpy as _n
+    me=P.data
+    nv=len(me.vertices)
+    co=_n.empty(nv*3); me.vertices.foreach_get('co',co); co=co.reshape(-1,3)
+    nr=_n.empty(nv*3); me.vertex_normals.foreach_get('vector',nr); nr=nr.reshape(-1,3)
+    u=co/_n.linalg.norm(co,axis=1,keepdims=True)
+    def ss(e0,e1,x):
+        t=_n.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
+    disp=_n.zeros(nv)
+    def cap(d, a, depth, floor=0.55):
+        v=_n.array(d); v/=_n.linalg.norm(v)
+        ang=_n.arccos(_n.clip(u@v,-1,1))
+        return depth*(1.0-ss(floor,1.0,ang/a))
+    # three large shallow depressions, deliberately placed
+    disp -= cap((0.75,-0.55,0.35), 0.58, 0.0075)
+    disp -= cap((-0.45,0.80,-0.40), 0.50, 0.0060)
+    disp -= cap((0.10,-0.20,-0.97), 0.62, 0.0050)
+    # craters
+    import random
+    random.seed(27)
+    cr=[]; tries=0
+    while len(cr)<18 and tries<4000:
+        tries+=1
+        v=_n.random.normal(size=3); v/=_n.linalg.norm(v)
+        a=random.choice([0.26,0.22,0.18,0.15,0.12])*random.uniform(0.9,1.1)
+        if any(_n.dot(v,c[0])>math.cos((a+c[1])*0.8) for c in cr): continue
+        cr.append((v,a,a*random.uniform(0.035,0.055)))
+    ang_all=_n.arccos(_n.clip(u@_n.array([c[0] for c in cr]).T,-1,1))
+    for j,(c,a,d) in enumerate(cr):
+        ang=ang_all[:,j]
+        disp -= d*(1.0-ss(0.70,1.0,ang/a))
+        disp += 0.03*d*_n.exp(-(((ang-a)/(0.20*a+1e-6))**2))
+    # two smooth dust patches: no relief, slightly concave
+    dust=[(0.35,0.60,0.72,0.26),(-0.80,-0.30,0.52,0.22)]
+    mask=_n.ones(nv)
+    for dx,dy,dz,r in dust:
+        v=_n.array((dx,dy,dz)); v/=_n.linalg.norm(v)
+        ang=_n.arccos(_n.clip(u@v,-1,1))
+        m=1.0-ss(0.45,1.0,ang/r)
+        mask*=(1.0-m)
+        disp -= 0.0009*m
+    # fine relief, suppressed on the dust
+    for i in range(nv):
+        q=u[i]*3.0
+        mod=0.35+0.65*(0.5+0.5*noise.noise(Vector((q[0]+9.1,q[1]+2.7,q[2]-5.4))))
+        mask[i]*=mod
+    for amp,sc in ((0.0015,26.0),(0.0007,62.0)):
+        for i in range(nv):
+            p=u[i]*sc
+            disp[i]+=amp*noise.noise(Vector((p[0]+1.7,p[1]-2.3,p[2]+4.1)))*mask[i]
+    # three boulder clusters
+    random.seed(33)
+    for cx,cy,cz in ((0.55,-0.70,0.45),(-0.60,0.55,0.58),(0.20,0.90,-0.40)):
+        base=_n.array((cx,cy,cz)); base/=_n.linalg.norm(base)
+        for _k in range(11):
+            off=_n.random.normal(size=3)*0.13
+            v=base+off; v/=_n.linalg.norm(v)
+            ang=_n.arccos(_n.clip(u@v,-1,1))
+            sig=random.uniform(0.018,0.038)
+            disp += random.uniform(0.0012,0.0028)*_n.exp(-((ang/sig)**2))
+    disp=_n.clip(disp,-0.022,0.010)
+    co=co+nr*disp[:,None]
+    me.vertices.foreach_set('co',co.reshape(-1)); me.update()
+    P.data.polygons.foreach_set('use_smooth',[True]*len(P.data.polygons)); P.data.update()
+    print('DECORATED', nv, 'verts, disp range', round(float(disp.min()),4), round(float(disp.max()),4))
+
+def decorate(P):
+    print('decorate: no-op, body built in make_rock (seeded)')
+
 def make_point(radius,strength):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=radius,segments=16,ring_count=8)
     o=bpy.context.object
@@ -153,19 +291,22 @@ night = SHOT=='S3' and os.environ.get('NIGHT','1')=='1'
 E,CL,A = make_earth(night)
 objs={}
 if SHOT=='S1':
-    P=make_rock(); objs['P']=P
+    P=make_rock(); decorate(P); objs['P']=P
     E.location=(5200,38000*0.97,-13500); CL.location=E.location; A.location=E.location
     C.data.dof.use_dof=True; C.data.dof.focus_object=P
-    C.data.shift_x=0.02; C.data.shift_y=-0.03
+    C.data.lens=60; C.data.shift_x=0.03; C.data.shift_y=-0.10
     bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=2.5e10; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    F.data.energy=0.0; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    bpy.ops.object.light_add(type='AREA', location=(1.9,0.55,-0.35)); G=bpy.context.object
+    G.data.energy=9.0; G.data.size=2.6; G.data.color=(0.45,0.62,1.0)
+    G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/359.0
-        ang=math.radians(-7+10*k); r=2.0-0.5*k
+        ang=math.radians(-7+10*k); r=2.72-0.45*k
         C.location=(r*math.sin(ang),-r*math.cos(ang),0.10+0.08*k)
         tg.location=(0,0,0)
-        P.rotation_euler=(math.radians(20+60*k),math.radians(10),math.radians(40+110*k))
+        P.rotation_euler=(math.radians(20+60*k),math.radians(10),math.radians(200+110*k))
         E.rotation_euler=(0,0,math.radians(8*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(8*k+3))
 elif SHOT=='S2':
     # GEO belt crossing: Earth at origin, asteroid as bright point crossing inside GEO ring
@@ -206,11 +347,14 @@ elif SHOT=='S3':
         E.rotation_euler=(0,0,math.radians(2*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(2*k+1))
 elif SHOT=='S4':
     # close flyby: camera rides alongside the tumbling rock
-    P=make_rock(); objs['P']=P
+    P=make_rock(); decorate(P); objs['P']=P
     E.location=(1500,42000,-5000); CL.location=E.location; A.location=E.location
     C.data.lens=55; C.data.dof.use_dof=True; C.data.dof.focus_object=P; C.data.dof.aperture_fstop=14
     bpy.ops.object.light_add(type='AREA',location=(E.location.x*0.6,E.location.y*0.6,E.location.z*0.6)); F=bpy.context.object
-    F.data.energy=9e9; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    F.data.energy=0.0; F.data.size=9000; F.data.color=(0.45,0.65,1.0)
+    bpy.ops.object.light_add(type='AREA', location=(1.9,0.55,-0.35)); G=bpy.context.object
+    G.data.energy=9.0; G.data.size=2.6; G.data.color=(0.45,0.62,1.0)
+    G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
         k=(f-1)/359.0
@@ -221,7 +365,7 @@ elif SHOT=='S4':
         E.rotation_euler=(0,0,math.radians(5*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(5*k+2))
 elif SHOT=='S5':
     # limb silhouette: rock recedes across the sunlit limb
-    P=make_rock(); objs['P']=P
+    P=make_rock(); decorate(P); objs['P']=P
     E.location=(1500,20000,-4500); CL.location=E.location; A.location=E.location
     C.data.lens=60; C.data.dof.use_dof=False; C.data.shift_y=-0.04
     def move(f):
