@@ -176,18 +176,22 @@ def r1(k):
     water(0.020); snow(420,center=(0,0,0),spread=(2.2,1.4,3.2))
     line=mat('line',(0.30,0.36,0.44),0.5,emit=(0.30,0.40,0.52),es=0.30)
     tick=mat('tick',(0.40,0.46,0.54),0.5,emit=(0.40,0.50,0.62),es=0.45)
-    tube([(0,0.35,-3.2),(0.02,0.35,0.2),(-0.02,0.35,3.4)],[0.010,0.012,0.010],line,5,'line')
-    for i in range(16):
-        z=-3.0+0.42*i
-        w=0.10 if i%4==0 else 0.055
-        poly([(-w,0.33,z),(w,0.33,z),(w,0.33,z+0.012),(-w,0.33,z+0.012)],[(0,1,2,3)],tick,'tick')
+    # the line pays out upward past a big lander: ticks stream through the whole first second
+    zo=0.62*k
+    tube([(0,0.35,-3.2+zo),(0.02,0.35,0.2+zo),(-0.02,0.35,3.4+zo)],[0.012,0.014,0.012],line,5,'line')
+    for i in range(26):
+        z=-3.0+0.42*i+zo
+        w=0.14 if i%4==0 else 0.075
+        poly([(-w,0.33,z),(w,0.33,z),(w,0.33,z+0.016),(-w,0.33,z+0.016)],[(0,1,2,3)],tick,'tick')
     lander=mat('land',(0.05,0.06,0.08),0.45); lamp=mat('lamp',(1.0,0.95,0.8),0.2,emit=(1.0,0.92,0.7),es=18.0)
-    ico((0.0,0.30,1.10+0.02*k),(0.16,0.16,0.22),lander,sub=1)
-    ico((0.0,0.16,1.28+0.02*k),(0.05,0.05,0.05),lamp,sub=1)
-    bpy.ops.object.light_add(type='POINT',location=(0.0,0.14,1.30))
+    land=ico((0.0,0.30,0.30),(0.27,0.27,0.46),lander,sub=1)
+    try: land.rotation_euler=(0.35*math.sqrt(k),0.25*math.sqrt(k),1.55*math.sqrt(k))
+    except Exception: pass
+    ico((0.0,0.13,0.62),(0.075,0.075,0.075),lamp,sub=1)
+    bpy.ops.object.light_add(type='POINT',location=(0.0,0.11,0.64))
     L=bpy.context.object; L.data.energy=45; L.data.color=(1.0,0.92,0.72); L.data.shadow_soft_size=0.04
     area((-1.4,-1.0,1.6),14,1.2,(0.30,0.45,0.70),(0,0,0))
-    camera((0.35,-2.10,1.35),(0.0,0.30,0.55),lens=52,fstop=4.0)
+    camera((0.30,-2.30+0.12*math.sqrt(k),1.05),(0.0,0.30,0.42),lens=52,fstop=4.0)
 
 # ---------- R2: the surface, a globe turning ----------
 def r2(k):
