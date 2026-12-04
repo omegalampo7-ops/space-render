@@ -9,13 +9,15 @@ W=int(a[5]); H=int(a[6]); EARTH_TEX=a[7]; CLOUD_TEX=a[8]; NIGHT_TEX=a[9] if len(
 SEED=int(os.environ.get('SEED','2')); FLOOR=float(os.environ.get('FLOOR','0.0'))
 BODY_OBJ=os.environ.get('BODY_OBJ', os.path.join(os.path.dirname(os.path.abspath(__file__)),'apophis_body.obj'))
 print('BODYCFG SEED',SEED,'FLOOR',FLOOR,'OBJ',BODY_OBJ)
+NFR={'S1':477,'S2':255,'S3':455,'S4':181,'S5':224,'S6':412}.get(SHOT,360)  # frames in this scene on the 4,312 grid; motion parameter k spans exactly 0..1 over them
+print('SCENEFRAMES',SHOT,NFR)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
 sc.view_settings.exposure=-0.08
 sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=SAMP
 sc.cycles.use_denoising=True; sc.cycles.threads_mode='AUTO'
 sc.render.resolution_x=W; sc.render.resolution_y=H
-sc.render.fps=24; sc.frame_start=1; sc.frame_end=360
+sc.render.fps=24; sc.frame_start=1; sc.frame_end=5000
 sc.render.use_motion_blur=True; sc.render.motion_blur_shutter=0.25
 try:
     sc.view_settings.view_transform='AgX'; sc.view_settings.look='AgX - Medium High Contrast'
@@ -302,7 +304,7 @@ if SHOT=='S1':
     G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         ang=math.radians(-7+10*k); r=2.72-0.45*k
         C.location=(r*math.sin(ang),-r*math.cos(ang),0.10+0.08*k)
         tg.location=(0,0,0)
@@ -322,7 +324,7 @@ elif SHOT=='S2':
     C.data.lens=45; C.data.dof.use_dof=False
     pa=Vector((-85000,-15000,18000)); pb=Vector((45000,52000,18500))
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         P.location=pa+(pb-pa)*k
         for i,tp in enumerate(TR):
             tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
@@ -337,7 +339,7 @@ elif SHOT=='S3':
     C.data.lens=32; C.data.dof.use_dof=False
     pa=Vector((-8000,6000,6500)); pb=Vector((8000,10000,7500))
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         P.location=pa+(pb-pa)*k
         for i,tp in enumerate(TR):
             tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
@@ -357,7 +359,7 @@ elif SHOT=='S4':
     G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
     F.rotation_euler=(Vector((0,0,0))-F.location).to_track_quat('-Z','Y').to_euler()
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         ang=math.radians(30-50*k); r=0.95-0.30*k
         C.location=(r*math.sin(ang),-r*math.cos(ang),0.06)
         tg.location=(0,0,0)
@@ -369,7 +371,7 @@ elif SHOT=='S5':
     E.location=(1500,20000,-4500); CL.location=E.location; A.location=E.location
     C.data.lens=60; C.data.dof.use_dof=False; C.data.shift_y=-0.04
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         P.location=(1.2+2.0*k, 5.0+20.0*k, -0.4-4.0*k)
         C.location=(0,-2.5,0.15)
         tg.location=P.location
@@ -387,7 +389,7 @@ elif SHOT=='S6':
     C.data.lens=38; C.data.dof.use_dof=False
     pa=Vector((3000,4000,1500)); pb=Vector((200000,250000,95000))
     def move(f):
-        k=(f-1)/359.0
+        k=(f-1)/float(NFR-1)
         P.location=pa+(pb-pa)*(k*k)
         for i,tp in enumerate(TR):
             kk=max(0.0,k-(i+1)*0.012)
