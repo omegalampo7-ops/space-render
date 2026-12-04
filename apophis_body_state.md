@@ -3,6 +3,7 @@
 Scripts, both standalone harnesses (build body, material, three cameras, render portrait frames):
 - apophis_rock_v5.py - height-field version, abandoned, kept for the record
 - apophis_body_bool_v1.py - boolean construction, current
+- apophis_damit_t6.obj - published convex shape model from DAMIT, with its provenance and geometry in apophis_damit_shape.md. Neither script uses it yet.
 
 ## Shape source (published, not imagined)
 - Brozovic et al. 2018, Icarus 300, 115-128, "Goldstone and Arecibo radar observations of (99942) Apophis in 2012-2013" (https://echo.jpl.nasa.gov/asteroids/brozovic.etal.apophis.2018.pdf):
