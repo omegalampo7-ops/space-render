@@ -42,9 +42,9 @@ nt.links.new(bg.outputs[0],out.inputs[0])
 # ---- sun ----
 bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
-SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30),'S12':(0.8,-0.35,-0.45)}.get(SHOT,(0.85,0.15,-0.40))
+SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30),'S12':(0.8,-0.35,-0.45),'S14':(0.55,-0.80,-0.12)}.get(SHOT,(0.85,0.15,-0.40))
 SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
-ATM_S={'S3':0.4}.get(SHOT,1.6)
+ATM_S={'S3':0.4,'S14':0.7}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
 sundir=-(sq@Vector((0,0,-1))).normalized()
 S.data.energy=SUN_E
@@ -61,9 +61,9 @@ def make_earth(night):
         vm=n.new('ShaderNodeVectorMath'); vm.operation='DOT_PRODUCT'; vm.inputs[1].default_value=sundir
         mr=n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value=-0.25; mr.inputs['From Max'].default_value=0.25; mr.inputs['To Min'].default_value=1.0; mr.inputs['To Max'].default_value=0.0
         tn=n.new('ShaderNodeTexImage'); tn.image=bpy.data.images.load(NIGHT_TEX)
-        ramp=n.new('ShaderNodeValToRGB'); ramp.color_ramp.elements[0].position=0.30; ramp.color_ramp.elements[0].color=(0,0,0,1); ramp.color_ramp.elements[1].position=0.55; ramp.color_ramp.elements[1].color=(1,1,1,1)
+        ramp=n.new('ShaderNodeValToRGB'); ramp.color_ramp.elements[0].position=0.12; ramp.color_ramp.elements[0].color=(0,0,0,1); ramp.color_ramp.elements[1].position=0.45; ramp.color_ramp.elements[1].color=(1,1,1,1)
         mul=n.new('ShaderNodeMath'); mul.operation='MULTIPLY'
-        em=n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value=2.0
+        em=n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value=6.0
         ads=n.new('ShaderNodeAddShader'); o=n.get('Material Output') or n.new('ShaderNodeOutputMaterial')
         l.new(geo.outputs['Normal'],vm.inputs[0]); l.new(vm.outputs['Value'],mr.inputs['Value'])
         sep=n.new('ShaderNodeSeparateRGB'); l.new(t.outputs['Color'],sep.inputs[0])
@@ -73,7 +73,8 @@ def make_earth(night):
         sc2=n.new('ShaderNodeMath'); sc2.operation='MULTIPLY'; sc2.inputs[1].default_value=2.0; sc2.use_clamp=True; l.new(sm.outputs[0],sc2.inputs[0])
         lm=n.new('ShaderNodeMath'); lm.operation='MULTIPLY'; l.new(ramp.outputs[0],lm.inputs[0]); l.new(sc2.outputs[0],lm.inputs[1])
         l.new(mr.outputs['Result'],mul.inputs[0]); l.new(tn.outputs['Color'],ramp.inputs['Fac']); l.new(lm.outputs[0],mul.inputs[1])
-        l.new(mul.outputs[0],em.inputs['Color']); l.new(pb.outputs[0],ads.inputs[0]); l.new(em.outputs[0],ads.inputs[1]); l.new(ads.outputs[0],o.inputs[0])
+        l.new(mul.outputs[0],em.inputs['Color']); l.new(pb.outputs[0],ads.inputs[0]); l.new(em.outputs[0],ads.inputs[1]); dm=n.new('ShaderNodeEmission'); dm.inputs['Strength'].default_value=0.03; l.new(t.outputs['Color'],dm.inputs['Color'])
+        ads2=n.new('ShaderNodeAddShader'); l.new(ads.outputs[0],ads2.inputs[0]); l.new(dm.outputs[0],ads2.inputs[1]); l.new(ads2.outputs[0],o.inputs[0])
     E.data.materials.append(m)
     bpy.ops.mesh.primitive_uv_sphere_add(radius=ER*1.004,segments=96,ring_count=48)
     CL=bpy.context.object; bpy.ops.object.shade_smooth()
@@ -93,7 +94,7 @@ def make_earth(night):
     ag=an.new('ShaderNodeNewGeometry')
     ad=an.new('ShaderNodeVectorMath'); ad.operation='DOT_PRODUCT'; ad.inputs[1].default_value=(-sundir[0],-sundir[1],-sundir[2])
     amr=an.new('ShaderNodeMapRange'); amr.inputs['From Min'].default_value=-0.05; amr.inputs['From Max'].default_value=0.45
-    amr.inputs['To Min'].default_value=0.0; amr.inputs['To Max'].default_value=1.0
+    amr.inputs['To Min'].default_value=(0.22 if SHOT=='S14' else 0.0); amr.inputs['To Max'].default_value=1.0
     al.new(ag.outputs['Normal'],ad.inputs[0]); al.new(ad.outputs['Value'],amr.inputs['Value'])
     amul=an.new('ShaderNodeMath'); amul.operation='MULTIPLY'
     al.new(pw.outputs[0],amul.inputs[0]); al.new(amr.outputs['Result'],amul.inputs[1])
@@ -279,6 +280,9 @@ def make_point(radius,strength):
     m=bpy.data.materials.new('pt'); m.use_nodes=True; mn=m.node_tree.nodes; mn.clear()
     me=mn.new('ShaderNodeEmission'); me.inputs['Color'].default_value=(1.0,0.93,0.78,1); me.inputs['Strength'].default_value=strength
     mo=mn.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(me.outputs[0],mo.inputs[0])
+    if SHOT=='S14':  # visible to the camera only, so it does not light the Earth
+        lp=mn.new('ShaderNodeLightPath'); mu=mn.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=strength
+        m.node_tree.links.new(lp.outputs['Is Camera Ray'],mu.inputs[0]); m.node_tree.links.new(mu.outputs[0],me.inputs['Strength'])
     o.data.materials.append(m)
     return o
 # ---- camera + compositor ----
@@ -300,7 +304,7 @@ else:
     cn2.links.new(g1.outputs['Image'],ld.inputs['Image'])
 cn2.links.new(ld.outputs['Image'],cp.inputs['Image'])
 # ---- per-shot setup ----
-night = False  # S3 no longer uses the night-side Earth; the Earth is hidden there
+night = SHOT=='S14'  # night-side lights only for S14 (needs NIGHT_TEX arg)
 E,CL,A = make_earth(night)
 objs={}
 if SHOT=='S1':
@@ -390,7 +394,7 @@ elif SHOT=='S2_OLD':
         k=(f-1)/float(NFR-1)
         P.location=pa+(pb-pa)*k
         for i,tp in enumerate(TR):
-            tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
+            tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.02)
         dolly=1.0-0.10*k
         C.location=(0,-85000*dolly,30000*dolly)
         tg.location=(0,0,0)
@@ -622,6 +626,22 @@ elif SHOT=='S12':
         SC.rotation_euler=(math.radians(8),math.radians(-10+4*k),math.radians(-20-18*k))
         C.location=(0.10-0.05*k,-2.05+0.10*k,0.12)
         tg.location=(0.12,-0.2,0.0)
+elif SHOT=='S14':
+    # best viewing: Europe, Africa, Asia on the night side. Real Earth map, city lights from NIGHT_TEX, the Apophis point
+    # crosses in front. The crossing is SCHEMATIC, not a computed sky track. 1 unit = 1 km.
+    E.location=(0,0,0); CL.location=(0,0,0); A.location=(0,0,0)
+    C.data.lens=40; C.data.dof.use_dof=False
+    PT=make_point(150.0,5.0)
+    TRK=[make_point(150.0*(0.68**i),5.0*(0.55**i)) for i in range(1,5)]
+    pa=Vector((-6800.0,-9000.0,-300.0)); pb=Vector((16500.0,-9500.0,4200.0))
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        PT.location=pa+(pb-pa)*k
+        for i,tp in enumerate(TRK): tp.location=pa+(pb-pa)*max(0.0,k-(i+1)*0.012)
+        rz=math.radians(float(os.environ.get('S14_LON','-130'))+10.0*k)
+        E.rotation_euler=(0,0,rz); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,rz+math.radians(2*k+1))
+        C.location=(0.0,-26500.0+1200.0*k,3400.0)
+        tg.location=(0.0,0.0,0.0)
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
