@@ -42,7 +42,7 @@ nt.links.new(bg.outputs[0],out.inputs[0])
 # ---- sun ----
 bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
-SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30)}.get(SHOT,(0.85,0.15,-0.40))
+SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40),'S7':(0.9,0.55,-0.30),'S12':(0.8,-0.35,-0.45)}.get(SHOT,(0.85,0.15,-0.40))
 SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
 ATM_S={'S3':0.4}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
@@ -590,6 +590,38 @@ elif SHOT=='S10':
         tgp=Vector((16000.0,0.35*y,0.0))
         C.location=tgp+Vector((-R*math.cos(el)*math.sin(az),-R*math.cos(el)*math.cos(az),R*math.sin(el)))
         tg.location=tgp
+elif SHOT=='S12':
+    # ESA's Ramses stand-in: OUR OWN simple spacecraft (box body, two solar wings, dish), NOT the real design.
+    # Label as an illustration. It is drawn about 3x larger than a real craft would look next to the 450 m rock.
+    for _o in (E,CL,A): _o.hide_render=True
+    P=make_rock(); decorate(P); objs['P']=P
+    C.data.lens=55; C.data.dof.use_dof=False
+    S.data.energy=7.5
+    bpy.ops.object.light_add(type='AREA', location=(-1.2,-1.0,0.6)); FLL=bpy.context.object
+    FLL.data.energy=6.0; FLL.data.size=2.0; FLL.data.color=(0.5,0.65,1.0)
+    FLL.rotation_euler=(Vector((0,0,0))-FLL.location).to_track_quat('-Z','Y').to_euler()
+    def pm12(name,col,metal,rough):
+        m=bpy.data.materials.new(name); m.use_nodes=True; b_=m.node_tree.nodes['Principled BSDF']
+        b_.inputs['Base Color'].default_value=col; b_.inputs['Metallic'].default_value=metal; b_.inputs['Roughness'].default_value=rough; return m
+    gold=pm12('gold',(0.85,0.62,0.22,1),0.9,0.35); panel=pm12('panel',(0.04,0.08,0.22,1),0.6,0.25); white=pm12('wh',(0.8,0.8,0.82,1),0.2,0.5)
+    parts=[]
+    def box(loc,sc,mat):
+        bpy.ops.mesh.primitive_cube_add(size=1.0,location=loc); o=bpy.context.object; o.scale=sc; o.data.materials.append(mat); parts.append(o); return o
+    box((0,0,0),(0.05,0.05,0.07),gold)
+    box((0.14,0,0),(0.20,0.004,0.06),panel); box((-0.14,0,0),(0.20,0.004,0.06),panel)
+    box((0.045,0,0),(0.04,0.006,0.008),white); box((-0.045,0,0),(0.04,0.006,0.008),white)
+    bpy.ops.mesh.primitive_cone_add(radius1=0.03,radius2=0.005,depth=0.012,location=(0,0,0.04)); dsh=bpy.context.object; dsh.data.materials.append(white); parts.append(dsh)
+    bpy.ops.object.empty_add(); SC=bpy.context.object
+    for o in parts: o.parent=SC
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        P.location=(-0.20,0.0,0.0)
+        P.rotation_euler=(math.radians(20+30*k),math.radians(10),math.radians(200+60*k))
+        SC.scale=(0.55,0.55,0.55)
+        SC.location=(0.42-0.14*k,-0.70+0.05*k,0.02+0.02*k)
+        SC.rotation_euler=(math.radians(8),math.radians(-10+4*k),math.radians(-20-18*k))
+        C.location=(0.10-0.05*k,-2.05+0.10*k,0.12)
+        tg.location=(0.12,-0.2,0.0)
 elif SHOT=='S6':
     # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
     # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
