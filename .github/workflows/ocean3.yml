@@ -60,6 +60,8 @@ jobs:
             rm -f blender.tar.xz
           fi
           ./blender-4.2.3-linux-x64/blender --version | head -3 || true
+      # A moving latest/master-latest fallback removed vsync overnight on 2026-12-04.
+      # Keep this dated URL and checksum: encoder upgrades must be tested, never implicit.
       - name: Pinned FFmpeg N-129473-g979c397ce7
         run: |
           curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o ffmpeg.tar.xz https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-N-129473-g979c397ce7-linux64-gpl.tar.xz
