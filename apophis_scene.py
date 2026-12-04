@@ -42,7 +42,7 @@ nt.links.new(bg.outputs[0],out.inputs[0])
 # ---- sun ----
 bpy.ops.object.light_add(type='SUN'); S=bpy.context.object
 S.data.angle=math.radians(2.0)
-SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.3,-1.0,-0.15)}[SHOT]
+SUNV={'S1':(0.85,0.15,-0.40),'S2':(0.3,-1.0,-0.15),'S3':(0.0,-1.0,-0.25),'S4':(0.85,-0.3,-0.40),'S5':(1.0,0.25,-0.15),'S6':(0.85,0.15,-0.40)}[SHOT]
 SUN_E={'S3':1.2,'S4':9.0}.get(SHOT,7.5)
 ATM_S={'S3':0.4}.get(SHOT,1.6)
 sq=Vector(SUNV).to_track_quat('-Z','Y'); S.rotation_euler=sq.to_euler()
@@ -190,6 +190,14 @@ def make_rock():
     ad = pn.new('ShaderNodeAddShader'); mo = pn['Material Output']
     pl.new(pp.outputs['BSDF'], ad.inputs[0]); pl.new(em.outputs['Emission'], ad.inputs[1]); pl.new(ad.outputs[0], mo.inputs['Surface'])
     ob.data.materials.append(pm)
+    LONG=float(os.environ.get('LONG_AXIS_KM','0'))
+    if LONG>0:
+        _c=np.empty(len(ob.data.vertices)*3); ob.data.vertices.foreach_get('co',_c); _c=_c.reshape(-1,3)
+        _ex=(_c.max(0)-_c.min(0))[0]; _sx=LONG/_ex; _sy=1.0/math.sqrt(_sx)
+        _c[:,0]*=_sx; _c[:,1]*=_sy; _c[:,2]*=_sy
+        ob.data.vertices.foreach_set('co',_c.reshape(-1)); ob.data.update()
+    _c=np.empty(len(ob.data.vertices)*3); ob.data.vertices.foreach_get('co',_c); _c=_c.reshape(-1,3); _e=_c.max(0)-_c.min(0)
+    print('BODYEXT_KM', _e.round(4), 'Deq', round(float(np.cbrt(_e[0]*_e[1]*_e[2])),4), 'LONG_AXIS_KM', LONG)
     return ob
 
 def decorate_old(P):
@@ -378,6 +386,31 @@ elif SHOT=='S5':
         P.rotation_euler=(math.radians(20+45*k),math.radians(10),math.radians(40+80*k))
         E.rotation_euler=(0,0,math.radians(4*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(4*k+2))
 elif SHOT=='S6':
+    # size and shape: the body tumbles about its long axis (length stays constant on screen) above a world-space scale bar of 0.45 km.
+    # Bar length = the 450 m lower bound in scene units (1 unit = 1 km). Chip text is added at assembly, not here.
+    P=make_rock(); objs['P']=P
+    E.location=(30000,60000,-30000); CL.location=E.location; A.location=E.location
+    C.data.dof.use_dof=True; C.data.dof.focus_object=P
+    C.data.lens=70; C.data.shift_x=0.0; C.data.shift_y=-0.06
+    def bar_part(name,loc,dim):
+        bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.scale=dim; o.name=name
+        m=bpy.data.materials.new(name); m.use_nodes=True; n=m.node_tree.nodes; n.clear()
+        em=n.new('ShaderNodeEmission'); em.inputs['Color'].default_value=(0.85,0.92,1.0,1); em.inputs['Strength'].default_value=2.2
+        oo=n.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(em.outputs[0],oo.inputs[0]); o.data.materials.append(m); return o
+    BARL=0.45; BZ=-0.21
+    bar_part('bar',(0,0.0,BZ),(BARL,0.004,0.004))
+    bar_part('tl',(-BARL/2,0.0,BZ),(0.004,0.004,0.035))
+    bar_part('tr',(BARL/2,0.0,BZ),(0.004,0.004,0.035))
+    bpy.ops.object.light_add(type='AREA', location=(1.4,-0.9,0.5)); G=bpy.context.object
+    G.data.energy=6.0; G.data.size=2.0; G.data.color=(0.6,0.7,1.0)
+    G.rotation_euler=(Vector((0,0,0))-G.location).to_track_quat('-Z','Y').to_euler()
+    def move(f):
+        k=(f-1)/float(NFR-1)
+        r=1.95-0.30*k
+        C.location=(0.0,-r,0.02); tg.location=(0,0,0.02)
+        P.rotation_euler=(math.radians(15+75*k),math.radians(0),math.radians(6*math.sin(k*math.pi)))
+        E.rotation_euler=(0,0,math.radians(5*k)); A.rotation_euler=E.rotation_euler; CL.rotation_euler=(0,0,math.radians(5*k+2))
+elif SHOT=='S6_OLD':
     # departure: rock point recedes toward the Moon; Earth + Moon wide
     P=make_point(250,5); objs['P']=P
     TR=[make_point(250*(0.8**i),5*(0.55**i)) for i in range(1,7)]
